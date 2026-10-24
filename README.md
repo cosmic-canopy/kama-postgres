@@ -8,16 +8,17 @@ install. TLS comes from [`@kama/tls`](https://github.com/cosmic-canopy/kama-tls)
 kama pkg add kama.json @kama/postgres --version ^0.3.0     # from the official registry, registry.kama-lang.org
 ```
 
-Needs **kama ≥ 0.9.719**, declared in the manifest, so an older compiler is refused by name. Tested, debug and
-release, on macOS arm64 and Linux, against PostgreSQL 14–18 and 19 beta.
+Needs **kama ≥ 0.9.734**, declared in the manifest, so an older compiler is refused by name. Tested, debug and
+release, on macOS arm64 and Linux against PostgreSQL 14–18 and 19 beta, and on Windows x86-64 against PostgreSQL 18
+for Windows.
 
 > **Status: early.** It connects, authenticates and runs queries, with typed parameters and typed rows, over TCP, a
 > Unix-domain socket or TLS (every `sslmode`, client certificates, SCRAM-SHA-256-PLUS). The statement cache,
 > transactions and savepoints, COPY, waiting for notifications, pipelining and batches, cancellation and query timeouts,
 > `target_session_attrs` and `load_balance_hosts` came in 0.2.0. A pool shared by isolates, transactions scoped by a
-> borrow window, and bounds on what a server can make a connection hold came in 0.3.0. Windows is next: see the
-> [roadmap](https://github.com/cosmic-canopy/kama-postgres/blob/main/docs/ROADMAP.md). In 0.x, a minor version may
-> break the API.
+> borrow window, and bounds on what a server can make a connection hold came in 0.3.0. Windows (x86-64) comes in
+> 0.4.0: see the [roadmap](https://github.com/cosmic-canopy/kama-postgres/blob/main/docs/ROADMAP.md). In 0.x, a minor
+> version may break the API.
 
 ## Using it
 
@@ -150,7 +151,8 @@ that changes:
 - TLS 1.2 and 1.3 only. A minimum of TLSv1 or TLSv1.1 starts at 1.2; a maximum below 1.2 is libpq's `invalid value
   "…" for maximum SSL protocol version`.
 - `sslrootcert=system` reads a CA bundle file: `SSL_CERT_FILE`, or the platform's (`/etc/ssl/cert.pem` on macOS).
-  `SSL_CERT_DIR` is not read.
+  On Windows it imports the certificate store's roots that Windows allows for server authentication. `SSL_CERT_DIR`
+  is not read.
 - No DES-encrypted keys (Mbed TLS has no DES) and no OpenSSL engines (`sslkey=engine:key` is refused). A key's
   passphrase comes from `sslpassword`; this client never prompts on a terminal.
 - `sslkeylogfile` is created, or made, readable by its owner alone, and has no TLS 1.3 `EXPORTER_SECRET` line.
@@ -502,7 +504,22 @@ A connection string can list several hosts, as libpq's can:
   - Full `ErrorResponse` fields with SQLSTATE constants.
   - A connection pool shared across isolates.
 
-No GSSAPI/Kerberos/SSPI: a server that asks for them gets a clear error.
+No GSSAPI/Kerberos/SSPI yet: a server that asks for them gets a clear error. They are the roadmap's phase 10.
+
+## On Windows
+
+The client follows libpq's Windows rules, as psql on Windows does:
+
+- Its files are in `%APPDATA%\postgresql\`: `pgpass.conf`, `.pg_service.conf`, `postgresql.crt`, `postgresql.key`,
+  `root.crt` and `root.crl`. Their permissions are not checked. (libpq asks Windows for the application-data folder;
+  this client reads the `APPDATA` variable until kama can ask too.)
+- With no host given, it connects to `localhost` over TCP: Windows has no default socket directory. A host that is an
+  absolute path (`C:/…`, `\\server\…`) is a Unix-domain socket's directory, which Windows 10 1803 and later support.
+- `requirepeer` is refused over a Unix-domain socket, as libpq refuses it there.
+- Keepalives take `keepalives_idle` and `keepalives_interval` only. `tcp_user_timeout` sets nothing, since Windows has
+  no such option.
+- The operating system's errors are worded as libpq words them: `Connection refused (0x0000274D/10061)`.
+- A backslash in a connection string escapes the next character, as in libpq, so write paths with `/` there.
 
 ## Examples
 

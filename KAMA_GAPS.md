@@ -6,8 +6,9 @@ it. Every entry with a repro was **run** on the version named. Nothing is inferr
 spec. An entry that is an absence cites the cstar files that show it instead. This file is excluded from
 the published package, as it is in `@kama/sodium`.
 
-**Current compiler:** `kama 0.9.690`, the release (`v0.9.690`, from GitHub, checksum verified). KPG-41 was re-run on it
-and on `v0.9.679`, the first release with its fix, with the repro as filed, before it moved to FIXED. Earlier rounds:
+**Current compiler:** `kama 0.9.734`, the release (`v0.9.734`, from GitHub, checksum verified). KPG-46 was re-run on it,
+the first release with its fix, with the repro as filed, before it moved to FIXED. Earlier rounds: `0.9.719` (KPG-42 to
+KPG-46 filed, on Windows), `0.9.690` (KPG-41 re-run on it and on `v0.9.679`, the first release with its fix),
 `0.9.673` (KPG-39 and KPG-40 verified, KPG-41 filed; still failing on `0.9.675`), `0.9.667` (KPG-33 to KPG-38
 verified, KPG-39 and KPG-40 filed), `0.9.523` (KPG-31 and KPG-32
 verified, KPG-33 to KPG-38 filed), `0.9.519` (KPG-23 to KPG-30 verified), `0.9.506` (KPG-11 to KPG-22 verified, KPG-23
@@ -22,7 +23,7 @@ changes the right design here, say so and we will follow it.
 zig bundled (`kama-windows-x64-bundled-v0.9.719.tar.gz`, checksum verified) and `../kama` built at the `v0.9.719` tag
 (`2808da06`) with msys2's UCRT64 clang.
 
-**Open now:** KPG-46 (HIGH), KPG-42 (MED), KPG-43, KPG-44 and KPG-45 (LOW). Every other gap is fixed, except KPG-8, which is closed
+**Open now:** KPG-42 (MED), KPG-43, KPG-44 and KPG-45 (LOW). Every other gap is fixed, except KPG-8, which is closed
 as a non-goal (see below).
 
 **Priorities:**
@@ -33,54 +34,6 @@ as a non-goal (see below).
 ---
 
 ## OPEN
-
-### KPG-46 · HIGH · On Windows, `kama pkg install` cannot unpack a registry package — OPEN
-
-Found by phase 9's first Windows CI run: both Windows jobs failed in their first `kama pkg install`. A runner's kama
-store starts empty, and so `@kama/tls` 0.1.7 had to be unpacked from the registry:
-
-```
-tar: C\:\\Users\runneradmin/.kama/store/.tmp-1900-@kama_tls: Cannot open: No such file or directory
-tar: Error is not recoverable: exiting now
-kama pkg install: cannot unpack '@kama/tls'
-```
-
-(read through `tools/ci-annotate.sh`, since a job's log needs an admin token). It reproduces on Windows 11 with any
-project that has a registry dependency, here a fresh clone of this repo at `aae0d4b`, and a store that does not hold
-the package yet. `HOME` names an empty directory, so the store is `$HOME/.kama/store`:
-
-```sh
-HOME=/tmp/empty PATH="<kama>/bin:/usr/bin:/mingw64/bin:/c/Windows/system32:/c/Windows" kama pkg install kama.json
-```
-
-It failed the same way in every combination tried, on 0.9.719:
-
-| kama | the `tar` it finds first | result |
-|---|---|---|
-| the release with zig bundled | Git for Windows' GNU tar (Git Bash, GitHub's `shell: bash`) | `cannot unpack '@kama/tls'` |
-| the release | msys2's GNU tar | `cannot unpack '@kama/tls'` |
-| the release | Windows' own `System32\tar.exe` (bsdtar), as from PowerShell | bsdtar prints its usage: `--force-local` is not a bsdtar option |
-| `../kama` built at the tag | Git for Windows' GNU tar | `cannot unpack '@kama/tls'` |
-
-`fetchToStore` (`src/kama.driver.cpp`, "--force-local on Windows") runs
-`tar --force-local -xzf "<staging>.tgz" -C "<staging>" --strip-components=1` through `system()`. GNU tar's complaint
-names the staging directory, not the `.tgz`, so the archive argument does not arrive as written. `runCmd`'s comment
-on `cmd.exe`'s quote stripping may be where it is lost. bsdtar is refused one step earlier, by the GNU-only flag.
-
-A machine whose store already holds the package never meets this: `pkg install` links the existing
-`store/<label>-<tree hash>` and unpacks nothing. That is why this package's own Windows runs passed.
-
-**The ask:** unpack a registry tarball on Windows whatever `tar` the PATH holds. One way is to name
-`%SystemRoot%\System32\tar.exe`, without `--force-local`, which every Windows 10 1803+ has. Another is to unpack in
-kama itself.
-
-**The workaround:** `tools/seed-kama-store.sh`, run by CI's Windows jobs before the tests. For each registry package a
-`kama.lock` here pins, it downloads the tarball, checks it against the lock's integrity hash, and unpacks it with the
-shell's tar into `<store>/<label>-<tree hash>`. The result is byte-identical to kama's own entry for `@kama/tls` 0.1.7
-(`diff -r`). Delete the script and its CI step when this is fixed.
-
-**Why HIGH:** a Windows user cannot install any package that depends on a registry package, from any shell, until
-something else has put it into their store. A consumer of this package on Windows is that user.
 
 ### KPG-42 · MED · std has no per-user application-data folder, where libpq keeps its files on Windows — OPEN
 
@@ -297,8 +250,71 @@ this is a case where it does not.
 
 ## FIXED — kept for the record
 
-KPG-41 was verified on 0.9.679 and 0.9.690. KPG-39 and KPG-40 were verified on 0.9.673. KPG-33 to KPG-38 were verified on 0.9.667. KPG-31 and KPG-32 were verified on 0.9.523, the first release with their fixes. KPG-23 to KPG-30 were verified on 0.9.519, KPG-11 to KPG-22 on 0.9.506, KPG-4 and KPG-6 on 0.9.486. The rest were re-run on 0.9.477 with the
+KPG-46 was verified on 0.9.734. KPG-41 was verified on 0.9.679 and 0.9.690. KPG-39 and KPG-40 were verified on 0.9.673. KPG-33 to KPG-38 were verified on 0.9.667. KPG-31 and KPG-32 were verified on 0.9.523, the first release with their fixes. KPG-23 to KPG-30 were verified on 0.9.519, KPG-11 to KPG-22 on 0.9.506, KPG-4 and KPG-6 on 0.9.486. The rest were re-run on 0.9.477 with the
 same repro as the original report.
+
+### KPG-46 · HIGH · On Windows, `kama pkg install` could not unpack a registry package — FIXED in 0.9.734
+
+Fixed by `f0a0cc86`, released in v0.9.734 (2026-10-24). On Windows kama now runs `%SystemRoot%\System32\tar.exe` by its
+path, without `--force-local`, and `makeDirs` splits on either slash. The cause was worse than the report guessed: GNU
+tar read the backslashes of `C:\Users\…` in `-C <dir>` as escapes, so `\t` became a TAB and the folder it was told to
+fill did not exist.
+
+Verified on the v0.9.734 release with zig bundled (checksum checked), with the repro as filed. From a fresh clone at
+`9e1de39` and an empty store, `kama pkg install kama.json` installs `@kama/tls` 0.1.7 with each tar the report tried
+first on the PATH: Git for Windows' GNU tar, msys2's, and Windows' bsdtar alone. The unpacked tree is identical
+(`diff -r`) to the store entry an earlier install made.
+
+The workaround is deleted: `tools/seed-kama-store.sh` and its step in both Windows CI jobs. The package's floor rose to
+`>=0.9.734`, the first kama a Windows user can install it with (the maintainer's decision), and CI pins v0.9.734.
+
+The report as filed:
+
+Found by phase 9's first Windows CI run: both Windows jobs failed in their first `kama pkg install`. A runner's kama
+store starts empty, and so `@kama/tls` 0.1.7 had to be unpacked from the registry:
+
+```
+tar: C\:\\Users\runneradmin/.kama/store/.tmp-1900-@kama_tls: Cannot open: No such file or directory
+tar: Error is not recoverable: exiting now
+kama pkg install: cannot unpack '@kama/tls'
+```
+
+(read through `tools/ci-annotate.sh`, since a job's log needs an admin token). It reproduces on Windows 11 with any
+project that has a registry dependency, here a fresh clone of this repo at `aae0d4b`, and a store that does not hold
+the package yet. `HOME` names an empty directory, so the store is `$HOME/.kama/store`:
+
+```sh
+HOME=/tmp/empty PATH="<kama>/bin:/usr/bin:/mingw64/bin:/c/Windows/system32:/c/Windows" kama pkg install kama.json
+```
+
+It failed the same way in every combination tried, on 0.9.719:
+
+| kama | the `tar` it finds first | result |
+|---|---|---|
+| the release with zig bundled | Git for Windows' GNU tar (Git Bash, GitHub's `shell: bash`) | `cannot unpack '@kama/tls'` |
+| the release | msys2's GNU tar | `cannot unpack '@kama/tls'` |
+| the release | Windows' own `System32\tar.exe` (bsdtar), as from PowerShell | bsdtar prints its usage: `--force-local` is not a bsdtar option |
+| `../kama` built at the tag | Git for Windows' GNU tar | `cannot unpack '@kama/tls'` |
+
+`fetchToStore` (`src/kama.driver.cpp`, "--force-local on Windows") runs
+`tar --force-local -xzf "<staging>.tgz" -C "<staging>" --strip-components=1` through `system()`. GNU tar's complaint
+names the staging directory, not the `.tgz`, so the archive argument does not arrive as written. `runCmd`'s comment
+on `cmd.exe`'s quote stripping may be where it is lost. bsdtar is refused one step earlier, by the GNU-only flag.
+
+A machine whose store already holds the package never meets this: `pkg install` links the existing
+`store/<label>-<tree hash>` and unpacks nothing. That is why this package's own Windows runs passed.
+
+**The ask:** unpack a registry tarball on Windows whatever `tar` the PATH holds. One way is to name
+`%SystemRoot%\System32\tar.exe`, without `--force-local`, which every Windows 10 1803+ has. Another is to unpack in
+kama itself.
+
+**The workaround:** `tools/seed-kama-store.sh`, run by CI's Windows jobs before the tests. For each registry package a
+`kama.lock` here pins, it downloads the tarball, checks it against the lock's integrity hash, and unpacks it with the
+shell's tar into `<store>/<label>-<tree hash>`. The result is byte-identical to kama's own entry for `@kama/tls` 0.1.7
+(`diff -r`). Delete the script and its CI step when this is fixed.
+
+**Why HIGH:** a Windows user cannot install any package that depends on a registry package, from any shell, until
+something else has put it into their store. A consumer of this package on Windows is that user.
 
 ### KPG-41 · HIGH · On macOS, a release build that uses `std::process::Command` beside `std::concurrent` fails in the C compiler — FIXED in 0.9.679
 

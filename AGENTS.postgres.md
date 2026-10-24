@@ -12,7 +12,7 @@ edit.
   The cstar project reads that file and fixes from it, usually within a session. So do not build a
   workaround you would not want to delete. If a workaround is unavoidable, name it in the entry.
 
-**The package needs kama ≥ 0.9.719**, declared as `"kama"` in every manifest here, and pinned in CI. That is the
+**The package needs kama ≥ 0.9.734**, declared as `"kama"` in every manifest here, and pinned in CI. That is the
 release it is built and tested with, and the first with everything this package relies on:
 - a non-fatal write to a closed socket;
 - a `Sendable` `TcpStream`;
@@ -42,7 +42,9 @@ release it is built and tested with, and the first with everything this package 
   (`_ = expr;` is the explicit discard), and `fn uint8 main()` (KR-214 and the exit status, both 0.9.690);
 - the refusal of code that cannot run (0.9.707), and `std::net`'s `Poller` over epoll and kqueue, filling a caller's
   `Events` (KR-230, 0.9.717–0.9.718, first tagged in 0.9.719). KR-230 removed `std::net::Ready`, so no source builds on
-  both sides of it.
+  both sides of it;
+- `kama pkg install` unpacking a registry package on Windows, from an empty store and in any shell (KPG-46, 0.9.734).
+  The source builds on 0.9.719, but a Windows user could not install it before 0.9.734.
 
 ## What is true here and nowhere else
 

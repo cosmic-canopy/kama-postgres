@@ -2,7 +2,7 @@
   "name": "postgres_unit_tests",
   "version": "0.1.0",
   "kind": "executable",
-  "kama": ">=0.9.719",
+  "kama": ">=0.9.734",
   "entry": "src/main.kama",
   "dependencies": { "@kama/postgres": { "path": "../.." }, "@kama/tls": { "version": "^0.1.7" } },
   "modules": { ".": { "visibility": "internal" } }

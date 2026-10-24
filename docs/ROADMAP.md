@@ -240,6 +240,12 @@ maintainer's word). Each step's mutations go in `tools/mutations/p9-sN.json`.
     (KPG-46, HIGH). This machine never met it, since its store already held `@kama/tls`.
   - **`tools/seed-kama-store.sh`** is the workaround, a step in both Windows jobs. It puts each locked package into
     kama's store, checked against the lock's integrity hash, byte-identical to kama's own entry.
+  - **kama 0.9.734 fixed KPG-46** (2026-10-24, `f0a0cc86`). The repro as filed passes on its release under every tar.
+    - The workaround is deleted: `tools/seed-kama-store.sh` and its CI steps.
+    - The floor is `>=0.9.734` in every manifest (the maintainer's decision), and CI pins v0.9.734. It is the first
+      kama a Windows user can install the package with.
+    - The source needed no port: every manifest checked clean on 0.9.734, with its view and lock changes (KR-225,
+      KR-226).
   - **The third run** (`95f1a3b`, run 40050001859) is green on all ten jobs. The Windows unit leg passed with the
     bundled zig, and the Windows integration job passed against the native 18 on GitHub's runner: debug, release,
     TLS, the restart leg and the examples.
@@ -249,7 +255,7 @@ maintainer's word). Each step's mutations go in `tools/mutations/p9-sN.json`.
 **How the gate runs here** (Git Bash):
 - `PATH=/c/msys64/ucrt64/bin:$PATH KAMA=../kama/out/UCRT64-x86_64/kama.exe tools/test.sh`. msys2's UCRT64 gives clang
   and python3. Git Bash's own `python3` is the Microsoft Store's stub, which the scripts pass over.
-- The same, with `KAMA` set to the v0.9.719 bundled-zig release, is CI's compiler.
+- The same, with `KAMA` set to the v0.9.734 bundled-zig release, is CI's compiler.
 
 ## Phase 8, planned
 
@@ -643,7 +649,7 @@ it fail.
   - A generator's output is committed: re-run it, and `git diff` must be empty (`tools/gen-reset-vectors.sh` for S1,
     `tools/gen-libpq-tables.sh` for S2a).
   - Never edit a script while it runs: `sh` reads it as it goes.
-- **The compiler.** Build with the v0.9.719 release, as CI does. The dev tree (`../cstar/out`) may be past the release,
+- **The compiler.** Build with the v0.9.734 release, as CI does. The dev tree (`../cstar/out`) may be past the release,
   and `~/.kama/bin/kama` is an old 0.9.440.
   - To get one: `kama-macos-universal-vX.tar.gz` from the `cosmic-canopy/kama` GitHub release, checked against its
     `.sha256` and unpacked anywhere (it holds `kama-macos-universal-vX/bin/kama`). A session's scratchpad does not

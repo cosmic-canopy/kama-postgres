@@ -33,6 +33,8 @@ Phase 9, Windows, under way.
     The tables are generated from libpq's source and the runtime itself (`tools/gen-win32-errors.sh`).
 
 ### Changed
+- **Needs kama ≥ 0.9.734**, up from 0.9.719. It is the first kama whose `pkg install` can unpack a registry package
+  on Windows (KPG-46), so the first a Windows user can install this package with. The source is unchanged by it.
 - **Needs `@kama/tls` ^0.1.7**, up from ^0.1.6. 0.1.7 is the first that builds and passes on Windows, and its
   `trustSystem()` (behind `sslrootcert=system`) imports the Windows certificate store's roots there.
 

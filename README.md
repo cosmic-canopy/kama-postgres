@@ -5,7 +5,7 @@ in kama, over `std::net`, the way pgx, tokio-postgres, pgjdbc and Npgsql do. The
 install. TLS comes from [`@kama/tls`](https://github.com/cosmic-canopy/kama-tls).
 
 ```sh
-kama pkg add kama.json @kama/postgres --version ^0.3.0     # from the official registry, registry.kama-lang.org
+kama pkg add kama.json @kama/postgres --version ^0.4.0     # from the official registry, registry.kama-lang.org
 ```
 
 Needs **kama ≥ 0.9.734**, declared in the manifest, so an older compiler is refused by name. Tested, debug and
@@ -16,9 +16,10 @@ for Windows.
 > Unix-domain socket or TLS (every `sslmode`, client certificates, SCRAM-SHA-256-PLUS). The statement cache,
 > transactions and savepoints, COPY, waiting for notifications, pipelining and batches, cancellation and query timeouts,
 > `target_session_attrs` and `load_balance_hosts` came in 0.2.0. A pool shared by isolates, transactions scoped by a
-> borrow window, and bounds on what a server can make a connection hold came in 0.3.0. Windows (x86-64) comes in
-> 0.4.0: see the [roadmap](https://github.com/cosmic-canopy/kama-postgres/blob/main/docs/ROADMAP.md). In 0.x, a minor
-> version may break the API.
+> borrow window, and bounds on what a server can make a connection hold came in 0.3.0, and Windows (x86-64) in 0.4.0.
+> Kerberos (GSSAPI and SSPI) is next: see the
+> [roadmap](https://github.com/cosmic-canopy/kama-postgres/blob/main/docs/ROADMAP.md). In 0.x, a minor version may
+> break the API.
 
 ## Using it
 

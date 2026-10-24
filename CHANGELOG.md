@@ -6,9 +6,24 @@ All notable changes to this package are recorded here. The format follows
 
 ## [Unreleased]
 
-Phase 9, Windows, under way.
+## [0.4.0] — 2026-10-24
+
+Phase 9. It adds Windows (x86-64): the client follows libpq's Windows rules, read from its WIN32 branches, and words
+the operating system's errors as libpq does there. Needs **kama ≥ 0.9.734** and `@kama/tls` ^0.1.7. Verified on kama
+0.9.734, debug and release:
+- on macOS arm64 and Linux, against PostgreSQL 14–18 and 19 beta, in plaintext and over TLS, each server with a hot
+  standby;
+- on Windows 11 and GitHub's Windows runner, against EDB's PostgreSQL 18 for Windows with its standby, in plaintext
+  and over TLS, over TCP and Unix-domain sockets.
+
+The Windows cases are each checked against what EDB's own psql for Windows answers.
+
+Upgrading from 0.3: raise kama to 0.9.734. Nothing in the API changed. On Linux and macOS one host changes meaning: a
+host such as `C:/data` is now a host name, as libpq takes it there, not a socket directory.
 
 ### Added
+- **Windows (x86-64).** The package builds and its tests pass there, debug and release, with the release of kama that
+  bundles zig, and with msys2's clang.
 - **libpq's Windows rules**, read from its WIN32 branches at REL_18:
   - With no host given, the default is `localhost` over TCP: libpq has no default socket directory on Windows. For
     the same reason, no socket directory matches `localhost` in the password file.

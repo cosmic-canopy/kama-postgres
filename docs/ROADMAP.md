@@ -1,7 +1,8 @@
 # Roadmap
 
-Where this is, 2026-10-22: phases 0–8 are done, and phase 9 (Windows) is under way on a Windows 11 machine; its plan
-is below. 0.3.0 carries phase 8, on kama 0.9.719, and is published. 0.2.0 carried phase 7, and 0.2.1 is 0.2.0 on kama 0.9.667. 0.1.0
+Where this is, 2026-10-24: phases 0–9 are done. 0.4.0 carries phase 9 (Windows), on kama 0.9.734; the maintainer tags
+and publishes it from the Mac, after the Mac's own checks (see "Phase 9, planned"). Phase 10 (Kerberos) is next, design
+first. 0.3.0 carries phase 8, on kama 0.9.719, and is published. 0.2.0 carried phase 7, and 0.2.1 is 0.2.0 on kama 0.9.667. 0.1.0
 was phases 0–6, with `@kama/tls` 0.1.0. The client connects and queries on every supported server
 (14–18, 19 beta), debug and release, in plaintext and over TLS:
 - **Connecting.** It resolves its configuration exactly as libpq does: connection string, service file, PG*
@@ -65,7 +66,7 @@ matrix.
 | 6 | TLS through `@kama/tls`: SSLRequest and direct negotiation, every sslmode, verify-full, SCRAM-SHA-256-PLUS, client certificates, CRLs, `sslkeylogfile`; the integration suite on 14–19 plaintext and over TLS | **done** |
 | 7 | Statement cache, transactions and savepoints, COPY, waiting for LISTEN/NOTIFY, pipelining and batches, cancel and query timeouts, `target_session_attrs` and `load_balance_hosts` | **done** (0.2.0, published 2026-10-03) |
 | 8 | Scoped transactions; pool (cross-isolate, with maintenance); hardening (server restart, bounded memory, hostile input); examples; docs. Ends at 0.3.0 | **done** (0.3.0): S0 (0.2.1), S0b, S1, the port to kama 0.9.673, S2, S3, the port to 0.9.690, S4, S5, S6, the port to 0.9.719 and S7 |
-| 9 | Windows: libpq's WIN32 branches, a native server on Windows, Windows CI legs. Ends at 0.4.0 | **under way**: S0–S4 done, CI green on every leg; S5 (docs and 0.4.0) next |
+| 9 | Windows: libpq's WIN32 branches, a native server on Windows, Windows CI legs. Ends at 0.4.0 | **done** (0.4.0): S0–S5, CI green on every leg; the tag and the publish wait on the Mac |
 | 10 | Kerberos: GSSAPI (Linux, macOS), SSPI (Windows) and `gssencmode` | planned, design first |
 | — | Publish `@kama/tls` 0.1.0, then `@kama/postgres` 0.1.0, its `@kama/tls` dependency switched from the path to that version | **done** (2026-10-02) |
 
@@ -249,8 +250,20 @@ maintainer's word). Each step's mutations go in `tools/mutations/p9-sN.json`.
   - **The third run** (`95f1a3b`, run 40050001859) is green on all ten jobs. The Windows unit leg passed with the
     bundled zig, and the Windows integration job passed against the native 18 on GitHub's runner: debug, release,
     TLS, the restart leg and the examples.
-- **S5: docs and 0.4.0.** The README's platforms, Windows file locations and known differences; the CHANGELOG;
-  AGENTS.postgres.md's Windows gate; this record.
+- **S5, done: docs and 0.4.0** (2026-10-24).
+  - **The README:** Windows among the tested platforms, an "On Windows" section (libpq's files under
+    `%APPDATA%\postgresql`, the default host, socket paths, `requirepeer`, keepalives, the OS's words, backslashes in
+    a connection string), `sslrootcert=system` on Windows, Kerberos as phase 10, and the 0.4.0 install line.
+  - **The CHANGELOG's 0.4.0 entry** opens with what upgrading from 0.3 takes: kama 0.9.734, and `C:/data` as a host
+    name on Unix. `kama.json` says 0.4.0.
+  - **AGENTS.postgres.md:** the native server, the Windows generators, and the WIN32 twins.
+  - **Left for the Mac, before the tag:**
+    - `tools/mutations/p9-s1-unix.json`, the two mutations of the Unix half (`isAbsolutePath`, `keepalives_count`).
+      A mutation compiled out on Windows cannot fail there.
+    - `kama check kama.json` with cstar's newest build, as the registry checks a publish with it. Here `../kama` at
+      0.9.734 checks every manifest clean.
+    - `tools/test-integration.sh` under podman, since phase 9 changed `pg.sh` and `00-setup.sh`. CI ran the container
+      path on Linux under docker, green.
 
 **How the gate runs here** (Git Bash):
 - `PATH=/c/msys64/ucrt64/bin:$PATH KAMA=../kama/out/UCRT64-x86_64/kama.exe tools/test.sh`. msys2's UCRT64 gives clang

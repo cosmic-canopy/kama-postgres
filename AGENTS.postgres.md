@@ -48,9 +48,14 @@ release it is built and tested with, and the first with everything this package 
 
 ## What is true here and nowhere else
 
-- **Native protocol, no C.** This package speaks the PostgreSQL v3 wire protocol in kama over `std::net`.
-  There is no libpq, no `csrc/` and no `csources`, and it should stay that way. TLS comes from the sibling
-  package `@kama/tls` (`../kama-tls`), which vendors Mbed TLS. That is the only native code in the dependency tree.
+- **Native protocol, as much kama as possible.** This package speaks the PostgreSQL v3 wire protocol in kama over
+  `std::net`. There is no libpq, and today no `csrc/` and no `csources`.
+  - **C or C++ only where it is a blocker** (the maintainer, 2026-10-24): something kama cannot do without it, such
+    as a platform's own security library (SSPI on Windows). Even then, the seam is the thinnest one possible, glue
+    only, under AGENTS.package.md's rules for the C seam, and everything else stays in kama.
+  - "It would be quicker in C" is not a blocker. Before this ruling, the rule read "no C".
+  - TLS comes from the sibling package `@kama/tls` (`../kama-tls`), which vendors Mbed TLS. That is the only native
+    code in the dependency tree today.
   What postgres needs from TLS that the package lacks is added THERE, with its own tests, not worked around here.
   - All three manifests (root, `tests/unit`, `tests/integration`) take it from the registry (`"version": "^0.1.6"`),
     pinned by their `kama.lock`, so CI and a consumer build the published bytes. 0.1.6 is the floor because it is the

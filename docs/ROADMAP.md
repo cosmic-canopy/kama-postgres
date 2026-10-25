@@ -135,7 +135,7 @@ The "Size" column is a guess for triage: S is days, M a phase step, L a phase, X
 |---|---|---|---|
 | OAuth (OAUTHBEARER, PostgreSQL 18) | libpq 18 has a token hook and a device flow in a separate module. pgx has `OAuthTokenProvider`. psycopg goes through libpq | Refused at authentication. The `oauth_*` settings are accepted and never read | M with a token provider and no C. The device flow needs an HTTP client |
 | Credentials that change, such as cloud IAM tokens | Npgsql (`UsePeriodicPasswordProvider`, `UsePasswordProvider`), pgx (`BeforeConnect`), pgjdbc (`AuthenticationPlugin`), asyncpg (a password callable), postgres.js, psycopg_pool (a callable conninfo) | None. The nearest seam is a `Connector` of your own (`Pool.makeWith`), which opens each connection its own way | S–M |
-| Kerberos: GSSAPI, SSPI and `gssencmode` | libpq, Npgsql (.NET Negotiate, with GSS encryption), pgjdbc (JAAS, Waffle, `gssEncMode`), asyncpg, psycopg; pgx through a plug-in | Phase 10, design first, because the system libraries clash with the no-C rule | L |
+| Kerberos: GSSAPI, SSPI and `gssencmode` | libpq, Npgsql (.NET Negotiate, with GSS encryption), pgjdbc (JAAS, Waffle, `gssEncMode`), asyncpg, psycopg; pgx through a plug-in | Phase 10, design first. C is allowed where it is a blocker (the maintainer, 2026-10-24), so the question is the thinnest seam: SSPI has no substitute on Windows, and Kerberos could be kama throughout, as gokrb5 is Go throughout for pgx's plug-in, but large | L |
 | A failed host marked offline and checked again later | Npgsql (`HostRecheckSeconds`), pgjdbc (`GlobalHostStatusTracker`) | Each connect walks the host list afresh | S–M |
 | Listeners that reconnect and LISTEN again | sqlx (`PgListener`), postgres.js | None | S–M |
 
@@ -304,9 +304,15 @@ with its path.
 
 ### For the maintainer to decide
 
-1. **Kerberos.** System GSSAPI and SSPI libraries against the no-C rule: allow them, behind a feature, or leave Kerberos
-   out?
-2. **OAuth.** A token provider alone, with no C, or libpq's device flow too, which needs an HTTP client?
+1. **Kerberos. Answered on 2026-10-24: "as much kama as possible", and C or C++ where it is a blocker.** The question
+   left is which seam:
+   - SSPI is Windows' own API and has no substitute, so it is the blocker case: a thin seam to `secur32`.
+   - GSSAPI could go to the platform's library, which holds the credential cache and the KDC configuration. Or it
+     could be kama throughout, which means Kerberos, ASN.1, keytab and ccache parsing, as gokrb5 does for Go. That is
+     larger, but it is kama.
+   - Either way, `gssencmode`'s framing and every PostgreSQL message stay in kama.
+2. **OAuth.** A token provider alone, or libpq's device flow too? The flow needs an HTTP client, which by the rule
+   above is kama, over `std::net` and `@kama/tls`, not libcurl.
 3. **Replication.** In scope? Raw streaming only, or pgoutput decoding as Npgsql has it?
 4. **A codec registry and catalog loading.** How should user types and extensions get binary codecs, given that
    `Deserializable` is the read contract and a package cannot add a contract to a type it does not own?
@@ -971,6 +977,11 @@ it fail.
 
 - **Native protocol, not libpq.** Consumers install nothing, which is the rule every `@kama` package keeps,
   and the package controls binary codecs, pipelining, COPY and errors.
+- **As much kama as possible, and C only where it is a blocker** (the maintainer, 2026-10-24). This replaced "no C".
+  - kama works with C and C++, so a seam is possible. It is used only for what kama cannot do without one, such as a
+    platform's security API.
+  - Then it is the thinnest seam, glue only, with everything else in kama.
+  - Speed or convenience is not a reason.
 - **TLS is its own package.** kama's std declares TLS a non-goal. As in Rust, the database driver consumes a
   TLS package rather than embedding one.
 - **Configuration is libpq's, and so are the messages.** A connection string, environment and password file

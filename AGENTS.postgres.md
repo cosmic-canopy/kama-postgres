@@ -52,10 +52,14 @@ release it is built and tested with, and the first with everything this package 
   `std::net`. There is no libpq, and today no `csrc/` and no `csources`.
   - **C or C++ only where kama is not a reasonable route** (the maintainer, 2026-10-24).
   - The default is kama whenever it can be done in kama.
-  - C comes in for one of two reasons:
-    - a blocker: something kama cannot do without it, such as a platform's own security library (SSPI on Windows);
-    - scale: the kama route would be very large next to a C seam (all of Kerberos, say), so C is much faster or
-      easier.
+  - **Calling an OS or system library from kama is kama, not C.** kama binds a C function from its header
+    (`extern fn`) and a C struct by layout (`type extern value`). std does this for epoll, kqueue, AFD and
+    `BCryptGenRandom`, and Windows' SSPI or a platform's GSSAPI would be the same: no `csrc/`.
+  - C source comes in for one of two reasons:
+    - a blocker: what kama's FFI cannot express, such as a function-like macro or a header that needs a `#define`
+      first (SSPI's `security.h` wants `SECURITY_WIN32`). That is a few lines of glue;
+    - scale: the kama route would be very large next to C, so C is much faster or easier. Vendoring Mbed TLS
+      rather than rewriting it is the example.
   - Scale is weighed and stated in the design, never assumed. Before this ruling, the rule read "no C".
   - Either way, the seam is the thinnest possible, glue only, under AGENTS.package.md's rules for the C seam, and
     everything else stays in kama.

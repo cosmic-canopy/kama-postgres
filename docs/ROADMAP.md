@@ -135,7 +135,7 @@ The "Size" column is a guess for triage: S is days, M a phase step, L a phase, X
 |---|---|---|---|
 | OAuth (OAUTHBEARER, PostgreSQL 18) | libpq 18 has a token hook and a device flow in a separate module. pgx has `OAuthTokenProvider`. psycopg goes through libpq | Refused at authentication. The `oauth_*` settings are accepted and never read | M with a token provider and no C. The device flow needs an HTTP client |
 | Credentials that change, such as cloud IAM tokens | Npgsql (`UsePeriodicPasswordProvider`, `UsePasswordProvider`), pgx (`BeforeConnect`), pgjdbc (`AuthenticationPlugin`), asyncpg (a password callable), postgres.js, psycopg_pool (a callable conninfo) | None. The nearest seam is a `Connector` of your own (`Pool.makeWith`), which opens each connection its own way | S–M |
-| Kerberos: GSSAPI, SSPI and `gssencmode` | libpq, Npgsql (.NET Negotiate, with GSS encryption), pgjdbc (JAAS, Waffle, `gssEncMode`), asyncpg, psycopg; pgx through a plug-in | Phase 10, design first. C is allowed where kama is not a reasonable route, by blocker or by scale (the maintainer, 2026-10-24), so the question is the seam: SSPI has no substitute on Windows, and Kerberos could be kama throughout, as gokrb5 is Go throughout for pgx's plug-in, but large | L |
+| Kerberos: GSSAPI, SSPI and `gssencmode` | libpq, Npgsql (.NET Negotiate, with GSS encryption), pgjdbc (JAAS, Waffle, `gssEncMode`), asyncpg, psycopg; pgx through a plug-in | Phase 10, design first. Both platform APIs can be called from kama (`extern fn`), with no C in the package. The question is whether Kerberos itself is also written in kama, as gokrb5 is in Go for pgx's plug-in, which is large (the C rule, 2026-10-24) | L |
 | A failed host marked offline and checked again later | Npgsql (`HostRecheckSeconds`), pgjdbc (`GlobalHostStatusTracker`) | Each connect walks the host list afresh | S–M |
 | Listeners that reconnect and LISTEN again | sqlx (`PgListener`), postgres.js | None | S–M |
 
@@ -306,10 +306,17 @@ with its path.
 
 1. **Kerberos. Answered on 2026-10-24: "as much kama as possible".** C or C++ is allowed where it is a blocker, or
    where the scale makes C much faster or easier. The question left is which seam:
-   - SSPI is Windows' own API and has no substitute, so it is the blocker case: a thin seam to `secur32`.
-   - GSSAPI could go to the platform's library, which holds the credential cache and the KDC configuration. Or it
-     could be kama throughout, which means Kerberos, ASN.1, keytab and ccache parsing, as gokrb5 does for Go. That is
-     large: the triage weighs that scale against the seam, as the rule asks.
+   - **SSPI** is Windows' own API, called from kama through `extern fn` and `type extern value`, with at most a line
+     of glue for `security.h`'s `SECURITY_WIN32`.
+     - Nothing replaces it for Windows sign-on: only the OS (LSA) holds the logged-on user's tickets.
+   - **GSSAPI** has two routes.
+     - The platform's library, called from kama the same way. That is MIT krb5's `libgssapi_krb5` on Linux and
+       `GSS.framework` on macOS. It reads the system's `krb5.conf` and credential caches (FILE, KEYRING, sssd's KCM,
+       macOS's own), which a vendored copy might not. It is loaded when first needed, as .NET does for Npgsql, so a
+       consumer without Kerberos installed is unaffected.
+     - Kerberos written in kama: the AS and TGS exchanges, ASN.1, keytabs, FILE caches and SPNEGO, as gokrb5 does in
+       Go and Devolutions' sspi-rs and picky-krb in Rust. That is large, so the triage weighs it, as the rule asks. It
+       would serve keytab and password clients; system sign-on still needs the platform library.
    - Either way, `gssencmode`'s framing and every PostgreSQL message stay in kama.
 2. **OAuth.** A token provider alone, or libpq's device flow too? The flow needs an HTTP client, which by the rule
    above is kama, over `std::net` and `@kama/tls`, not libcurl.
@@ -981,8 +988,11 @@ it fail.
   "no C".
   - kama works with C and C++, so a seam is possible.
   - The default is kama whenever it can be done in kama.
-  - C is chosen for a blocker, which kama cannot do (a platform's security API), or for scale: a kama route so large
-    next to a C seam that C is much faster or easier.
+  - Calling an OS or system library through `extern fn` and `type extern value` is kama, not C. std does it for
+    sockets and randomness, and SSPI or GSSAPI would be the same.
+  - C source is chosen for a blocker, meaning what kama's FFI cannot express (a function-like macro, a header that
+    needs a define first), as glue. Or it is chosen for scale: a kama route so large next to C that C is much faster
+    or easier, as vendoring Mbed TLS was.
   - Scale is weighed in the design and stated.
   - Either way it is the thinnest seam, glue only, with everything else in kama.
 - **TLS is its own package.** kama's std declares TLS a non-goal. As in Rust, the database driver consumes a

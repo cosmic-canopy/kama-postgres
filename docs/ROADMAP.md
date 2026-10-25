@@ -526,6 +526,60 @@ Each performance step lowers its line in `budgets.json` and adds a correctness t
 must trip that test or the budget. Further gaps are filed when a step meets them, as the KAMA_GAPS rule says: CPU time,
 a string from bytes already validated, the double `epoll_ctl`, and std's types reading only from text.
 
+**S1: where to start.** Read on 2026-10-25 at `c58353a`, against the pinned REL_18 sources (`c45ba888`).
+- **The gate on the Mac:** `KAMA=../cstar/out/Darwin-arm64/kama tools/test.sh`, and the same `KAMA` for
+  `tools/test-integration.sh`, under podman (`podman-machine-default`). `kama` is not on the PATH, and `~/.kama/bin/kama`
+  is 0.9.440, too old. CI pins 0.9.734, and the cstar build is 0.9.738. S0's gate passed on it in about five minutes.
+- **Item 2, DateStyle.**
+  - `Config.buildStartup` (`src/config.kama`) follows libpq's `build_startup_packet`: user, database, options,
+    application_name, client_encoding, then `datestyle`, `timezone` and `geqo` from PGDATESTYLE, PGTZ and PGGEQO
+    (`libpqEnvironmentOptions`). `DateStyle=ISO` and `IntervalStyle=postgres` go after them.
+  - Skip each one the caller set. PGDATESTYLE sends `datestyle`. `options` may hold `-c datestyle=…`, `-cdatestyle=…`
+    or `--datestyle=…`, and a setting's name is case-insensitive.
+  - The server applies `options` first and the startup parameters after (`process_startup_options`, postinit.c), so
+    ours would override the caller's `options`. Read `options` as the server splits it: `pg_split_opts`
+    (postinit.c:497), on whitespace, with backslash escapes.
+  - A startup parameter also outranks `ALTER ROLE … SET DateStyle`, as pgjdbc's does. RESET ALL and DISCARD ALL go
+    back to it, so `resetSession` keeps ISO.
+  - The server reports both on every change: DateStyle as `ISO, MDY`, IntervalStyle as `postgres`. Every
+    ParameterStatus reaches `setParameter` (`src/connection.kama`, three sites, all fed by `nextMessage`). The guard:
+    DateStyle's first part is `ISO`, and IntervalStyle is `postgres`.
+  - `Rows` is made at five `Rows.make` sites in `src/connection.kama`. It takes the flag as a value field when the
+    result is read.
+  - The typed reads of text cells (date, timestamp, timestamptz, time, interval) are in `src/decode.kama`. A string read
+    is not touched.
+  - `config_test.kama:246` pins the startup parameters as one string, and changes with this.
+- **Item 6, unknown keywords.**
+  - `parseConnInfo` already refuses one, in libpq's words (`src/conninfo/conninfo.kama:182`).
+  - `ConnInfo.set` takes any key, and `Config.resolve` (`src/config.kama`) reads only `libpqKeywords()`, so the rest
+    are dropped.
+  - libpq's `conninfo_array_parse`, behind PQconnectdbParams (fe-connect.c:6527–6530), refuses with
+    `invalid connection option "%s"`. So `resolve` checks every key the `ConnInfo` holds before it reads any, which
+    needs a way to list them.
+  - The rule's text is in three places: `src/postgres.kama:21–22`, the header of `src/config.kama`, and
+    AGENTS.postgres.md's "every setting is either honoured or refused".
+- **Item 7, replication.**
+  - `Config.check` (`src/config.kama`) refuses any value that is not empty.
+  - libpq checks nothing, and sends the value as given (`fe-protocol3.c:2478`).
+  - The server (`backend_startup.c:776–796`):
+    - takes `database` (exact case) and parse_bool's true values as a replication connection;
+    - takes its false values as a normal session;
+    - is FATAL on anything else: `invalid value for parameter "replication": "…"`, with the hint
+      `Valid values are: "false", 0, "true", 1, "database".`
+  - So: refuse `database` and the true values, and send everything else, invalid values included, so the server
+    answers in its own words.
+  - Port `parse_bool_with_len` (`src/backend/utils/adt/bool.c`, pinned) as written:
+    - a case-insensitive prefix of `true`, `false`, `yes` or `no`;
+    - `on` or `off`, at least two characters;
+    - `1` or `0`, alone;
+    - no trimming, which is `boolin`'s, not parse_bool's.
+- **Item 9, client_encoding.**
+  - The check runs at startup only: the ReadyForQuery arm of the startup loop in `src/connection.kama`, "the server's
+    client_encoding is X; this client requires UTF8".
+  - Move it to `nextMessage`, on a ParameterStatus for `client_encoding`, so a `SET client_encoding` ends the session
+    at once.
+  - `connection_test.kama:302–310` has the startup case to copy.
+
 ## Phase 9, planned
 
 Decided with the maintainer on 2026-10-22, on the Windows 11 machine. `@kama/tls` 0.1.7, its phase 7, is the

@@ -17,7 +17,8 @@ for Windows.
 > transactions and savepoints, COPY, waiting for notifications, pipelining and batches, cancellation and query timeouts,
 > `target_session_attrs` and `load_balance_hosts` came in 0.2.0. A pool shared by isolates, transactions scoped by a
 > borrow window, and bounds on what a server can make a connection hold came in 0.3.0, and Windows (x86-64) in 0.4.0.
-> Kerberos (GSSAPI and SSPI) is next: see the
+> Next come corrections and speed, measured against the other drivers, then production features, more types,
+> Kerberos (GSSAPI and SSPI) and replication: see the
 > [roadmap](https://github.com/cosmic-canopy/kama-postgres/blob/main/docs/ROADMAP.md). In 0.x, a minor version may
 > break the API.
 
@@ -497,15 +498,17 @@ A connection string can list several hosts, as libpq's can:
   - A statement cache.
   - Streaming rows, portals, pipelining and batches.
 - **Data:** `column::<T>(rows:, row:, index:)` and `rowAs::<T>` into `@generate(Deserializable)` structs.
-  Types are the built-ins plus numeric, interval, inet/cidr, arrays and ranges, with UUIDs and timestamps
-  through `std::uuid` and `std::time`.
+  Types are the built-ins, numeric, time, timetz and interval (`postgres::types`), json and jsonb, and
+  one-dimensional arrays of them, with UUIDs, dates and timestamps through `std::uuid` and `std::time`. Any other
+  type, such as inet/cidr, a range or a geometric type, reads as its text; typed values for them are the roadmap's
+  phase 12.
 - **Everything else:**
   - Transactions and savepoints, COPY in and out, LISTEN/NOTIFY, query cancellation and timeouts.
   - `ping()`, and `resetSession()`, Npgsql's session reset.
   - Full `ErrorResponse` fields with SQLSTATE constants.
   - A connection pool shared across isolates.
 
-No GSSAPI/Kerberos/SSPI yet: a server that asks for them gets a clear error. They are the roadmap's phase 10.
+No GSSAPI/Kerberos/SSPI yet: a server that asks for them gets a clear error. They are the roadmap's phase 13.
 
 ## On Windows
 

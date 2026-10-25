@@ -8,7 +8,7 @@
 //   postgres::conninfo  connection strings, the password file and the service file, as libpq reads them
 //   postgres::protocol  the v3 wire protocol as data, for a proxy, a pooler or a test harness
 //   postgres::sqlstate  every SQLSTATE, as packed integer constants
-//   postgres::types     the value types PostgreSQL has and kama's std does not (Numeric, Interval, Inet, …)
+//   postgres::types     the value types PostgreSQL has and kama's std does not (Numeric, Interval, TimeOfDay, …)
 //   postgres::pool      a connection pool shared by isolates
 //
 // The rules every module holds:

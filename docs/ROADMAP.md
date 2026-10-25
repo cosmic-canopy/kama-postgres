@@ -1,11 +1,12 @@
 # Roadmap
 
-Where this is, 2026-10-24: phases 0–9 are done. 0.4.0 carries phase 9 (Windows), on kama 0.9.734, and is published.
-**Next: triage "Parity with the peers" (below) with the maintainer**, the survey of what the package lacks against nine
-peers, and order the phases from 10 on. Phase 10 (Kerberos) was planned first, design first, and the triage may move
-it. 0.3.0 carries phase 8, on kama 0.9.719, and is published. 0.2.0 carried phase 7, and 0.2.1 is 0.2.0 on kama 0.9.667. 0.1.0
-was phases 0–6, with `@kama/tls` 0.1.0. The client connects and queries on every supported server
-(14–18, 19 beta), debug and release, in plaintext and over TLS:
+Where this is, 2026-10-25: phases 0–9 are done. 0.4.0 carries phase 9 (Windows), on kama 0.9.734, and is published.
+"Parity with the peers" (below), the survey of what the package lacks against nine peers, was triaged with the
+maintainer on 2026-10-25, and it ordered the phases from 10 on: **10** corrections, benchmarks and the hot paths;
+**11** production features; **12** types; **13** Kerberos; **14** replication. **Next: phase 10, S1** (see "Phase 10,
+planned"); S0 recorded the triage. 0.3.0 carries phase 8, on kama 0.9.719, and is published. 0.2.0 carried phase 7,
+and 0.2.1 is 0.2.0 on kama 0.9.667. 0.1.0 was phases 0–6, with `@kama/tls` 0.1.0. The client connects and queries on
+every supported server (14–18, 19 beta), debug and release, in plaintext and over TLS:
 - **Connecting.** It resolves its configuration exactly as libpq does: connection string, service file, PG*
   environment, password file, and require_auth. It tries each host and address within connect_timeout, over
   TCP or a Unix-domain socket (with `requirepeer`).
@@ -68,16 +69,19 @@ matrix.
 | 7 | Statement cache, transactions and savepoints, COPY, waiting for LISTEN/NOTIFY, pipelining and batches, cancel and query timeouts, `target_session_attrs` and `load_balance_hosts` | **done** (0.2.0, published 2026-10-03) |
 | 8 | Scoped transactions; pool (cross-isolate, with maintenance); hardening (server restart, bounded memory, hostile input); examples; docs. Ends at 0.3.0 | **done** (0.3.0): S0 (0.2.1), S0b, S1, the port to kama 0.9.673, S2, S3, the port to 0.9.690, S4, S5, S6, the port to 0.9.719 and S7 |
 | 9 | Windows: libpq's WIN32 branches, a native server on Windows, Windows CI legs. Ends at 0.4.0 | **done** (0.4.0, published 2026-10-24): S0–S5, CI green on every leg |
-| 10 | Kerberos: GSSAPI (Linux, macOS), SSPI (Windows) and `gssencmode` | planned, design first; its place awaits the triage |
-| 11+ | Parity with the peers: everything the survey of 2026-10-24 found missing, from measuring speed to replication | **untriaged**: see "Parity with the peers" |
+| 10 | Corrections (the code made true to its docs where the docs describe the better behaviour), benchmarks against five peers, and the hot paths, each fix measured. 0.4.1 after S2, ends at 0.5.0 | **planned**: S0 done (the triage recorded); see "Phase 10, planned" |
+| 11 | Production features: a password provider, OAuth's token provider, pool hooks, statistics and drain, tracing hooks, a retry helper for serialization failures, a one-round-trip mode, host recheck, a listener that reconnects, escaping | triaged |
+| 12 | Types: the codec design first, then inet/cidr and ranges, catalog loading, arrays of more dimensions, other typed values, composites, binary parameters when described, a typed binary COPY | triaged |
+| 13 | Kerberos: GSSAPI (Linux, macOS) and SSPI (Windows) through the platforms' libraries, and `gssencmode` | triaged, design first |
+| 14 | Replication: replication sessions, the stream with standby status, pgoutput v1–v4 | triaged |
+| later | Implicit pipelining, multiplexing and an async API on kama's fibers; large objects; two-phase commit; the rest of libpq's pipeline API | triaged, waiting (fibers) or deferred |
 | — | Publish `@kama/tls` 0.1.0, then `@kama/postgres` 0.1.0, its `@kama/tls` dependency switched from the path to that version | **done** (2026-10-02) |
 
-## Parity with the peers, and what is missing (surveyed 2026-10-24, untriaged)
+## Parity with the peers, and what is missing (surveyed 2026-10-24, triaged 2026-10-25)
 
 The maintainer's aim (2026-10-24): this package should be "as comprehensive and performant as any of the others if not
-better". This section is the survey that aim asked for. **Nothing in it is decided.** The next session triages it with
-the maintainer: each item is kept, dropped or deferred, placed in a phase, and the phases are ordered. The proposal at
-the end is only a starting point.
+better". This section is the survey that aim asked for, kept as it was read. **The triage of 2026-10-25** is at its end:
+"Decided in the triage" answers the ten questions, and "Where each gap went" places every item in a phase.
 
 **Sources.** Nine peers were read at their latest release tags, from shallow clones with grep and sed; nothing was
 built or run. A review of this repository's own code was added, and so was a read of its hot paths. Each report is
@@ -302,63 +306,225 @@ with its path.
 - **The pool:** its option checks, and acquireTimeout against connect_timeout.
 - **An API reference.** None ships, since `docs/` is not published.
 
-### For the maintainer to decide
+### Decided in the triage (2026-10-25)
 
-1. **Kerberos. Answered on 2026-10-24: "as much kama as possible".** C or C++ is allowed where it is a blocker, or
-   where the scale makes C much faster or easier. The question left is which seam:
-   - **SSPI** is Windows' own API, called from kama through `extern fn` and `type extern value`, with at most a line
-     of glue for `security.h`'s `SECURITY_WIN32`.
-     - Nothing replaces it for Windows sign-on: only the OS (LSA) holds the logged-on user's tickets.
-   - **GSSAPI** has two routes.
-     - The platform's library, called from kama the same way. That is MIT krb5's `libgssapi_krb5` on Linux and
-       `GSS.framework` on macOS. It reads the system's `krb5.conf` and credential caches (FILE, KEYRING, sssd's KCM,
-       macOS's own), which a vendored copy might not. It is loaded when first needed, as .NET does for Npgsql, so a
-       consumer without Kerberos installed is unaffected.
-     - Kerberos written in kama: the AS and TGS exchanges, ASN.1, keytabs, FILE caches and SPNEGO, as gokrb5 does in
-       Go and Devolutions' sspi-rs and picky-krb in Rust. That is large, so the triage weighs it, as the rule asks. It
-       would serve keytab and password clients; system sign-on still needs the platform library.
-   - Either way, `gssencmode`'s framing and every PostgreSQL message stay in kama.
-2. **OAuth.** A token provider alone, or libpq's device flow too? The flow needs an HTTP client, which by the rule
-   above is kama, over `std::net` and `@kama/tls`, not libcurl.
-3. **Replication.** In scope? Raw streaming only, or pgoutput decoding as Npgsql has it?
-4. **A codec registry and catalog loading.** How should user types and extensions get binary codecs, given that
-   `Deserializable` is the read contract and a package cannot add a contract to a type it does not own?
-5. **Binary parameters.** For uuid, timestamps and numeric, against the decision that a value goes binary only as its
-   type's own kind.
-6. **The pool's reset.** Keep the round trip on release, or move it off the critical path?
-7. **Concurrency.** Wait for kama's fibers for multiplexing and an async API, or multiplex a connection across isolates
-   now?
-8. **Benchmarks.** Which drivers, on what hardware, and whether to publish numbers in the README.
-9. **The ignored keywords and `ConnInfo.set`.** Refuse them, or document them as libpq without GSSAPI?
-10. **An API reference.** How should one ship?
+The maintainer took each question with a recommendation in front of them.
 
-### A proposed order, for the triage to change
+1. **Kerberos goes through the platforms' libraries.**
+   - SSPI on Windows; MIT's `libgssapi_krb5` on Linux and `GSS.framework` on macOS.
+   - Each is opened at first use, so a consumer without Kerberos installed is unaffected.
+   - All of it is `extern fn` and `type extern value`, which is kama. There is no C, beyond at most glue for
+     `security.h`'s `SECURITY_WIN32`.
+   - They read the system's `krb5.conf` and credential caches, and give system sign-on, as libpq, Npgsql and psycopg do.
+   - A Kerberos written in kama (gokrb5's size, and std has no ASN.1) is not planned.
 
-1. **Measure, then fix the obvious.** The harness and the replay gate (P1). Then P2, P8, P6, P7 and P3, each measured
-   before and after. Alongside, the audit's doc fixes, and a test for each possible defect, fixed where confirmed.
-2. **What production users ask for first:**
-   - credentials that change;
-   - OAuth with a token provider;
-   - pool hooks and statistics;
-   - tracing hooks;
-   - the retry helper;
-   - one-round-trip execution as an option.
-3. **Types:**
-   - catalog loading;
-   - the codec registry;
-   - arrays of more dimensions;
-   - typed network, range, geometric and other values;
-   - composites into structs;
-   - binary parameters;
-   - a typed binary COPY.
-4. **Kerberos** (today's phase 10), once item 1 of the decisions is made.
-5. **Replication.**
-6. **Later:**
-   - implicit pipelining, multiplexing and an async API on kama's fibers;
-   - large objects;
-   - escaping helpers;
-   - two-phase commit;
-   - the rest of the pipeline API.
+   Phase 13.
+2. **OAuth: a token provider in phase 11.** libpq's device flow comes later, on `@kama/http`'s native HTTPS client.
+   That package already plans the client (its phases 8 and 10), so there is no gap to file. What the flow needs from
+   it, passed on by the maintainer:
+   - a POST with a form body and a JSON reply, for the device authorization and token endpoints;
+   - a GET for OpenID discovery;
+   - TLS with the system's roots plus a caller's CA file;
+   - a timeout per request;
+   - a client usable from inside one isolate.
+3. **Replication is in scope, and last.**
+   - Replication sessions and their commands.
+   - The CopyBoth stream, with standby status updates.
+   - pgoutput v1–v4 decoded, as Npgsql and pglogrepl decode it.
+
+   Phase 14. `replication=false` is fixed in phase 10.
+4. **A codec registry is designed first, at the head of phase 12.** The design answers how user types and extensions
+   get binary codecs, given that `Deserializable` is the read contract and a package cannot add a contract to a type it
+   does not own.
+5. **Binary parameters: binary when the server described exactly the value's type, and text otherwise.**
+   - Examples: a `Uuid` into uuid, a `Timestamp` into timestamptz, a `Date`, a `Numeric`.
+   - Text otherwise, so the server still words its refusal of a bad value.
+   - pgx, Npgsql, tokio-postgres and asyncpg send binary.
+   - When phase 12 builds it, it replaces "a value is binary when it is its type's own kind" (Decided, and why).
+6. **The pool's reset goes off the critical path.**
+   - Release writes it without waiting.
+   - The next acquire, or the maintenance, reads the answer, which stands in for the ping.
+   - A failure is still caught before the next user's command is sent: that connection closes, and the acquire takes
+     the next.
+   - This reopens S1's decision (phase 8, "Decisions"). It keeps that decision's point, that no command runs on a
+     connection whose reset failed, without the round trip.
+   - It is measured before and after, in phase 10's S12.
+7. **Concurrency waits for kama's fibers.**
+   - In cstar's design, the switch and the scheduler shipped in 0.9.737–0.9.738.
+   - Still open: `spawn fiber`, sockets that park on a fiber, and channels that know fibers.
+   - Once they land, a blocking connection on a fiber may already be the asynchronous API.
+   - Until then, the explicit pipeline and `Batch` stay, and nothing multiplexes across isolates.
+8. **Benchmarks.**
+   - The harness is developed on the Mac.
+   - The README's numbers come from Linux, with the client and the server pinned to separate cores, against pgx,
+     tokio-postgres, asyncpg, Npgsql and libpq.
+   - The method, the hardware and the workloads where this package loses are published with them.
+   - The replay gate runs everywhere.
+9. **Keywords.**
+   - `Config.resolve` refuses a keyword it does not know, in libpq's words (`invalid connection option "%s"`). So one set
+     through `ConnInfo.set` is no longer dropped.
+   - The keywords libpq itself accepts and ignores keep libpq's behaviour:
+     - `sslcompression`, which is obsolete;
+     - `krbsrvname`, `gsslib` and `gssdelegation`, which phase 13 honours;
+     - `oauth_*`, which phase 11 honours.
+   - The rule's text names them.
+10. **An API reference.** kama has no generator, so KPG-48 asks cstar for one. Meanwhile, phase 10 writes a published
+    `GUIDE.md`.
+
+Three more, from the same session:
+- **A correction is not a doc edit.**
+  - Where the docs and the code disagree, or the code does something surprising, the production-grade behaviour is
+    decided first.
+  - The code is made true to the doc when the doc describes the better behaviour.
+  - The doc changes only when the code is the better behaviour, or when the fix belongs to a later phase (inet/cidr and
+    ranges, phase 12).
+- **DateStyle.**
+  - The client sets DateStyle=ISO and IntervalStyle=postgres at startup, unless the caller sets them.
+  - A typed date or interval read in text, under another reported style, fails clearly.
+  - This departs from libpq, which sets neither, since it parses no dates. pgjdbc and sqlx set DateStyle at startup.
+- **Queries checked against a database at build time (sqlx's `query!`) are dropped.** kama's comptime is
+  "deterministic and effect-free: no I/O" (cstar's SPEC).
+
+### Where each gap went
+
+- **Phase 10, corrections, benchmarks and the hot paths:**
+  - every item of "Found in this repository", each resolved in "Phase 10, planned";
+  - P1–P12, the harness and the replay gate;
+  - the reset off the critical path;
+  - macOS integration in CI.
+- **Phase 11, production features:**
+  - credentials that change: a password provider, called at each connect;
+  - OAuth's token provider;
+  - pool hooks (after connect, before acquire, after release, before close), statistics, a graceful close, drain and
+    resize;
+  - tracing hooks around queries, batches, COPY, connects, acquire and release, and a wire trace as `PQtrace` (the
+    port of fe-trace.c in `tests/unit/src/trace.kama`, moved into the package);
+  - the retry helper for 40001 and 40P01, where no peer is yet;
+  - one round trip for SQL the cache does not know, as an opt-in mode;
+  - a failed host marked offline and checked again later;
+  - listeners that reconnect and LISTEN again;
+  - escaping for literals and identifiers.
+
+  Metrics and OpenTelemetry: the hooks and the pool's statistics are the seam. std has neither, and an exporter is a
+  package of its own.
+- **Phase 12, types:**
+  - the codec design;
+  - inet/cidr and ranges (and multiranges) first;
+  - date and timestamp infinity;
+  - catalog loading: enums, composites, domains, their arrays, and an extension's OIDs by name;
+  - arrays of more dimensions;
+  - typed values for macaddr, the geometric types, bit, money, tsvector, hstore, ltree, xml and jsonpath;
+  - composites and records into structs;
+  - binary parameters, as decided above;
+  - pgvector and PostGIS, on the registry;
+  - a typed binary COPY from rows.
+- **Phase 13:** Kerberos.
+- **Phase 14:** replication.
+- **Later:**
+  - implicit pipelining, multiplexing and an asynchronous API, on kama's fibers;
+  - large objects over fastpath;
+  - two-phase commit;
+  - named statements and portals in a pipeline, with sends for describe and close (the two `libpq_pipeline` traces not
+    replayed).
+- **Kept as they are:**
+  - Prepare on the first use, as pgx does. It is a choice, and the cache's describe-only mode covers poolers.
+  - Named parameters: the `pg` tag's typed holes cover them.
+- **Dropped:** queries checked against a database at build time.
+- **Not placed:** Linux aarch64, macOS x86_64, Windows arm64, the BSDs and musl; servers older than 14; PgBouncer and
+  compatible databases. The BSDs' `socketPathMax` is fixed in phase 10 regardless.
+
+## Phase 10, planned
+
+Decided with the maintainer on 2026-10-25, in the triage. The aim is a package whose docs are true and whose speed is
+measured, before features are added to it.
+
+Each step commits on main once it is green:
+- `tools/test.sh`, debug and release;
+- `tools/test-integration.sh` on 14–19, debug, release and TLS;
+- from S3 on, the macOS leg too.
+
+Each step's mutations go in `tools/mutations/p10-sN.json`, and a test is not called good until a mutation makes it fail.
+0.4.1 ships after S2, and the phase ends at 0.5.0.
+
+**The corrections, each resolved.** These were checked against `da53e37` by a planning pass. **(dep.)** marks a
+departure from upstream libpq or a reference, with its evidence.
+
+| # | Where | Resolution | Proved by |
+|---|---|---|---|
+| 1 | README.md, src/postgres.kama:10 | **Done in S0.** The README says inet/cidr and ranges read as text, and `Inet` is out of the header. The types come in phase 12 | doc |
+| 2 | `src/types/datetime.kama:18`; `buildStartup` (`src/config.kama`); `nextMessage` (`src/connection.kama`) | DateStyle as decided above. Ours are skipped when `options` or PGDATESTYLE sets one. `Rows` carries "the styles are ISO" as a value, and a typed text date or interval read otherwise is `PgError::Value` **(dep.: libpq sets neither; pgjdbc and sqlx do)** | unit: the startup bytes, and a ParameterStatus mid-session; integration: `SET DateStyle='SQL, DMY'`, and ISO again after `resetSession` |
+| 3 | README.md:12; `.github/workflows/ci.yml` | Make the macOS claim true. `tools/pg-native.sh` is generalised to macOS: Homebrew's `postgresql@14`–`@18`, an `EXE` suffix, and `win()` a no-op. A CI job, `integration-macos`, runs on macos-14. The README says 19 beta is tested on Linux only | CI green; `tools/pg.sh smoke` |
+| 4 | `src/decode.kama:36`; `src/types/datetime.kama` | A binary timestamptz read as a string is formatted in the session's TimeZone when that needs no rules (UTC and its aliases, a fixed offset). Under a named zone it prints UTC, documented, until KPG-47 | integration: binary-as-string equals `simpleQuery`'s text for each TimeZone form |
+| 5 | `src/decode.kama` (the json cells) | A `Cell::Json`. `readString` gives the text, and any other read hands off to std's `JsonDeserializer`. So `JsonValue` gets the document, and a `@generate` struct reads from a json column | unit `typed_test`: text and binary, into `JsonValue`, a struct, an array and a string, and an error; `types_test` |
+| 6 | `src/conninfo/conninfo.kama` (`set`); `Config.resolve` | An unknown keyword is refused: `invalid connection option "%s"`, confirmed against libpq by `tools/gen-libpq-test-cases.sh`. The rule's text (`src/postgres.kama`, AGENTS.postgres.md) names libpq's own exceptions | unit `config_test` |
+| 7 | `src/config.kama` (`replication`) | Refuse only the server's true values and `database`, and pass the rest on as libpq does | unit; the container's libpq asked about `false`, `0` and `maybe` |
+| 8 | `src/connection.kama` (0A000's handling) | A 26000 that names an `sc…` statement evicts it, and the query is tried again once when the session is idle. A `DEALLOCATE ALL` or `DISCARD ALL` tag clears the cache | unit `cache_test`, in and out of a block; integration `DEALLOCATE sc0` |
+| 9 | `src/connection.kama` (the startup check, moved to `nextMessage`) | A client_encoding other than UTF8 ends the session at its ParameterStatus, in the startup check's words, not at the first non-ASCII value | unit |
+| 10 | `src/pool/pool.kama` (`join`) | `Pool.join` returns a `Result`, with `PgError::Usage` on a second join, instead of panicking. The signature changes | unit `pool_test` |
+| 11 | `src/pool/pool.kama` (acquire's connect) | acquireTimeout bounds acquire's own connect, through a deadline on `Config` (a `friend` setter) honoured across hosts. Past it, `PoolTimeout` | unit: a `Stall` script |
+| 12 | `src/transport.kama` (`socketPathMax`) | 107 on Linux and Windows, 103 elsewhere | unit; mutation |
+| 13 | `src/conninfo/pgpass.kama` (default socket directory); `src/config.kama` (sysconfdir) | On Linux, `/var/run/postgresql` if it exists, else `/tmp`, as the distributions' libpq does, which is the psql a Linux user runs **(dep.: upstream builds say /tmp; pgx probes likewise)**. A generator runs psql in Debian, Fedora, Alpine and Arch containers for the evidence. sysconfdir stays PGSYSCONFDIR only, documented | the generator's table; unit |
+| 14 | `src/types/datetime.kama` (infinity) | Phase 12, which needs types that can hold infinity. Documented now | doc |
+| 15 | `src/transport.kama` (a `Dialer`'s socket) | `DialTarget.socketOptions()` and `applyTo(stream:)`, and the `Dialer` doc says a TCP dialer calls it, so its sockets get keepalives and tcp_user_timeout | unit |
+| 16 | AGENTS.postgres.md; README.md | **Done in S0.** The `@kama/tls` floor reads ^0.1.7, and Kerberos is phase 13 | doc |
+| 17 | the audit's §9; "Undocumented" above | A published `GUIDE.md`. It covers type mapping, refusals, errors and session state, isolates and `unsafe fn`, notices, configuring without the environment, `Transport`/`Dialer`/`Connector`, PgBouncer, Unix defaults and the pool's options. `tools/check-readme.sh` covers it, and the README links it and the CHANGELOG | `check-readme` |
+
+**Steps:**
+- **S0, done: the triage recorded** (2026-10-25). This section; items 1 and 16; KPG-47 (std::time has no time zones)
+  and KPG-48 (no API reference generator). No behaviour changed.
+- **S1: configuration and session.** Items 2, 6, 7 and 9 (`src/config.kama`, `src/connection.kama`, `src/rows.kama`,
+  `src/decode.kama`, `tools/gen-libpq-test-cases.sh`).
+- **S2: the cache, the pool and the transport.** Items 8, 11 and 12. **Then 0.4.1**. No signature changes, but the
+  CHANGELOG says that a misspelled keyword set in code is now refused, and that DateStyle is now set.
+- **S3: macOS integration in CI.** Item 3 (`tools/pg-native.sh`, `tools/pg.sh`, `tools/test-integration.sh`, the
+  workflow).
+- **S4: behaviour changes.** Items 4, 5, 10, 13 and 15. The `typed_rows` example's JsonValue output changes.
+- **S5: the guide.** Items 14 and 17.
+- **S6: the bench harness, kama's side, on the Mac.**
+  - `bench/kama/`, `bench/workloads.json` and `bench/run`, against `tools/pg.sh` 17.
+  - The workloads are `performance.md`'s ten (part (b)).
+  - `bench/` goes in `publish.exclude`.
+  - The baseline is recorded here.
+- **S7: the replay gate.**
+  - First, a probe: a `@globalAllocator` that forwards to `extern` malloc, realloc and free, counting with
+    `Atomic<uint64>` (cstar's SPEC, "Global allocator"). If kama refuses it, that is a gap.
+  - `bench/replay/` is a program of its own, since a program has one allocator. It runs `connectOver` over a recorded
+    stream.
+  - The stream is recorded by a record mode in `socket_test`'s relay, as `kp_trust` in plaintext, since SCRAM's nonces
+    cannot be replayed.
+  - `tools/test.sh` gates the allocations per row, per cache hit and per query against `bench/replay/budgets.json`.
+    Times are printed, not gated.
+  - CPU time comes from bench-only externs, with a gap entry.
+- **S8: P2 and P8.**
+  - The byte loops become `addAll` and block copies (`buffer.kama`, `wire.kama`, `frontend.kama`, `codec.kama`,
+    `array.kama`).
+  - The queue's `remove(index: 0)` becomes a `Deque`.
+  - An array parameter is swapped, not drained.
+- **S9: P6 and P7.**
+  - One cache lookup that returns a slot, with the LRU kept by a generation number and the hash kept in the `Query`.
+  - The column descriptions stored once per statement, and one compact copy in `Rows`.
+- **S10: P3 and P12.** One arena per result, so a row is a view, and `readString` moves its cell rather than copying
+  it.
+- **S11: P4, P5 and P10.**
+  - One reader per `Rows`.
+  - An array's text built only when it is asked for.
+  - `rowAs`'s names checked once per `Rows`.
+  - A wait before the read after a send.
+  - COPY IN polls only when the socket is readable.
+- **S12: P9, the reset off the critical path** (decision 6).
+  - `resetSession` splits into a send and a finish. Release writes the reset and marks the slot.
+  - Acquire or the maintenance reads the answer, which stands in for the ping.
+  - Workload 9 is measured with the reset on and off.
+  - It comes last, because phase 11's after-release hook is designed around it.
+- **S13: the comparators.**
+  - pgx, tokio-postgres, asyncpg, Npgsql and libpq, in `bench/<lang>/`.
+  - cstar's checksum fairness gate.
+  - A Linux script that pins the cores.
+  - The README's numbers. **0.5.0.**
+
+Each performance step lowers its line in `budgets.json` and adds a correctness test. Its mutation undoes the gain, and
+must trip that test or the budget. Further gaps are filed when a step meets them, as the KAMA_GAPS rule says: CPU time,
+a string from bytes already validated, the double `epoll_ctl`, and std's types reading only from text.
 
 ## Phase 9, planned
 
@@ -880,7 +1046,9 @@ it fail.
 **Decisions:**
 - **On release, roll back and reset the session.** Npgsql and asyncpg do; pgx and deadpool do not. It is the safer
   default and costs one round trip. A pool can turn it off.
-- **The reset is sent as the connection is released, not in front of its next command** (decided 2026-10-18, in S1).
+- **The reset is sent as the connection is released, not in front of its next command** (decided 2026-10-18, in S1;
+  **reopened 2026-10-25**: phase 10's S12 writes it on release and reads its answer at the next acquire, as the triage's
+  decision 6 says).
   Npgsql prepends it, which saves the round trip. But a reset that fails would then surface on the next user's command,
   after that command had been sent and possibly run. Sent at once, a failure is the releaser's, and the pool closes the
   connection. asyncpg, and pgbouncer's `server_reset_query`, also reset before the connection is used again.
@@ -1028,7 +1196,8 @@ it fail.
   every column can be read as text. The statement cache removes the extra round trip once a query is known.
 - **Parameters are `PgParam`s**, a contract this package declares, with `type adapter`s for the types it does not
   own. Each writes itself through a `Serializer`. A value is binary when it is its type's own kind, and text
-  otherwise, which the server's input function reads. So a `Uuid`, a `Timestamp` and a `Numeric` need no special
+  otherwise, which the server's input function reads (**reopened 2026-10-25**: phase 12 sends a value binary when the
+  server described exactly its type, the triage's decision 5). So a `Uuid`, a `Timestamp` and a `Numeric` need no special
   case, and the server reports a value it refuses in its own words. std's `SqlParam` is too narrow for a driver
   (no arrays, UUIDs or timestamps), as its own comment says.
 - **The `pg` tag's holes are typed** (`Template<PgParam>`), so each is checked where the string is written, and an

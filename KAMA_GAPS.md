@@ -7,7 +7,8 @@ spec. An entry that is an absence cites the cstar files that show it instead. Th
 the published package, as it is in `@kama/sodium`.
 
 **Current compiler:** `kama 0.9.734`, the release (`v0.9.734`, from GitHub, checksum verified). KPG-46 was re-run on it,
-the first release with its fix, with the repro as filed, before it moved to FIXED. Earlier rounds: `0.9.719` (KPG-42 to
+the first release with its fix, with the repro as filed, before it moved to FIXED. KPG-47 and KPG-48, both absences,
+were filed against cstar's build `0.9.738+gc39356bf` (2026-10-25). Earlier rounds: `0.9.719` (KPG-42 to
 KPG-46 filed, on Windows), `0.9.690` (KPG-41 re-run on it and on `v0.9.679`, the first release with its fix),
 `0.9.673` (KPG-39 and KPG-40 verified, KPG-41 filed; still failing on `0.9.675`), `0.9.667` (KPG-33 to KPG-38
 verified, KPG-39 and KPG-40 filed), `0.9.523` (KPG-31 and KPG-32
@@ -23,7 +24,7 @@ changes the right design here, say so and we will follow it.
 zig bundled (`kama-windows-x64-bundled-v0.9.719.tar.gz`, checksum verified) and `../kama` built at the `v0.9.719` tag
 (`2808da06`) with msys2's UCRT64 clang.
 
-**Open now:** KPG-42 (MED), KPG-43, KPG-44 and KPG-45 (LOW). Every other gap is fixed, except KPG-8, which is closed
+**Open now:** KPG-42 and KPG-47 (MED), KPG-43, KPG-44, KPG-45 and KPG-48 (LOW). Every other gap is fixed, except KPG-8, which is closed
 as a non-goal (see below).
 
 **Priorities:**
@@ -247,6 +248,65 @@ Windows answers today.
 **Why LOW:** no Windows server listens on an abstract name. The connect fails, and the next host is tried. The bits show only through `bitcast`, or when the
 value goes back to a server in binary. But kama's promise is the same program behaving the same on every target, and
 this is a case where it does not.
+
+### KPG-47 · MED · std::time has no time zones, so a client cannot show an instant in the session's TimeZone — OPEN
+
+Found in the phase 10 triage (2026-10-25), on cstar's build `0.9.738+gc39356bf`. An absence, so the evidence is std's
+files rather than a repro:
+- `lib/std/time/` holds `calendar.kama` (`export { Date, Weekday, TimeError };`) and `time.kama`
+  (`export { Duration, Instant, Timestamp, monotonicNow, unixNow, sleep };`), and nothing else.
+- `kama query kama.json src/types/datetime.kama --search` finds nothing in std for `TimeZone`, `localOffset` or
+  `utcOffset`. `zone` and `tz` find only this package's own names.
+- Nothing under `lib/std` or `include/` reads zoneinfo, a TZif file, `localtime_r` or `GetTimeZoneInformation`.
+
+**What this package needs.** PostgreSQL prints a timestamptz in the session's `TimeZone`, which the server reports in a
+ParameterStatus as an IANA name (`Europe/Berlin`, `Etc/UTC`) or a POSIX string (`<+03>-03`, `EST5EDT`). So does
+`simpleQuery`. A timestamptz this client reads in binary is an instant. Read as a string, it should print as the server
+would print it (`2026-10-25 14:00:00+01`), and that needs the zone's UTC offset at that instant. Without zone rules, the
+client can print only UTC, so the same column reads differently in the two protocols.
+
+**The ask:** a zone type in `std::time`: a lookup by IANA name, the local zone, and the offset at an instant. On Unix
+it would read the system's TZif files (`/usr/share/zoneinfo`, `TZDIR`), with the v2+ footer's POSIX rule for instants
+past the table, and POSIX strings too. Windows has no zoneinfo, so it needs bundled tzdata or ICU (Windows 10 ships
+`icu.dll`).
+- Go has `time.LoadLocation`: system zoneinfo, or `time/tzdata` embedded.
+- .NET has `TimeZoneInfo.FindSystemTimeZoneById`: IANA names through ICU on Windows.
+- Rust's jiff reads the system zoneinfo, with bundled data as a fallback on Windows.
+
+**The workaround (phase 10, S4):** when the session's `TimeZone` needs no rules (UTC and its aliases, or a fixed offset),
+a binary timestamptz read as a string is formatted in it. Under a named zone with rules, it prints UTC "+00", and the
+guide says so. Once std has zones, `formatTimestampTz` (`src/types/datetime.kama`) takes the session's zone, and the
+special cases go.
+
+**Why MED:** a capability is missing, and the workaround costs fidelity, not function. A typed `Timestamp` read is
+right either way. Only the string form of a timestamptz under a named zone differs from psql.
+
+### KPG-48 · LOW · No API reference generator: `kama doc` does not exist, and `kama query` carries no doc comments — OPEN
+
+Found in the phase 10 triage (2026-10-25), on `0.9.738+gc39356bf`. The package ships no API reference: `docs/` is
+excluded from the published tarball, and nothing generates one from the source.
+
+```
+$ kama doc kama.json
+kama: unknown subcommand 'doc'
+```
+
+The nearest is `kama query --symbols --json`. Its records carry only `line`, `column`, `kind`, `name` and `container`:
+no doc comment, and no mark for what the file exports. `--type` on the declaration of `Pool` (src/pool/pool.kama:647,
+with a doc comment on the line above) answers `{"text":"resource Pool"}`. So a package cannot generate a reference
+from the compiler's answers, and a script that pairs symbols with the comments above them would reimplement the
+lexer.
+
+**The ask:** either of these, from what the compiler already resolved:
+- `kama doc <kama.json>`, writing a reference of the exported API (types, members, signatures with parameter names,
+  doc comments) as Markdown or HTML. The registry could render it per version, as docs.rs and pkg.go.dev do.
+- `exported` and `doc` fields on `kama query --symbols --json` and `--type`, so a package can generate its own.
+
+**The workaround:** a hand-written `GUIDE.md` (phase 10, S5) covering type mapping, errors, isolates and the
+extension points, published beside the README. It is not a reference, and it is kept in step by review.
+
+**Why LOW:** documentation, not a capability. But every package that is published needs it, so it is better solved
+once in kama's tooling.
 
 ## FIXED — kept for the record
 

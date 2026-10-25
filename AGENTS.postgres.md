@@ -66,9 +66,9 @@ release it is built and tested with, and the first with everything this package 
   - TLS comes from the sibling package `@kama/tls` (`../kama-tls`), which vendors Mbed TLS. That is the only native
     code in the dependency tree today.
   What postgres needs from TLS that the package lacks is added THERE, with its own tests, not worked around here.
-  - All three manifests (root, `tests/unit`, `tests/integration`) take it from the registry (`"version": "^0.1.6"`),
-    pinned by their `kama.lock`, so CI and a consumer build the published bytes. 0.1.6 is the floor because it is the
-    first that builds on kama 0.9.707 and later. (0.1.3 was the first whose `TlsError` is `Sendable`, which `PgError`,
+  - All three manifests (root, `tests/unit`, `tests/integration`) take it from the registry (`"version": "^0.1.7"`),
+    pinned by their `kama.lock`, so CI and a consumer build the published bytes. 0.1.7 is the floor because it is the
+    first that builds on Windows (0.1.6 was the first on kama 0.9.707 and later). (0.1.3 was the first whose `TlsError` is `Sendable`, which `PgError`,
     which carries one, must be.)
   - To develop against an unpublished change in `../kama-tls`, give each manifest a `kama.local.json` (gitignored,
     never published) with `"overrides": { "@kama/tls": { "path": "<relative path to kama-tls>" } }`, then
@@ -226,7 +226,7 @@ release it is built and tested with, and the first with everything this package 
   - `Config` resolves settings in libpq's order, and every setting is either honoured or refused with a clear
     error. Nothing is silently ignored.
   - This client is libpq built with SSL (Mbed TLS) and without GSSAPI, and says so in libpq's words. On Windows it is
-    also without SSPI, which a real Windows libpq always has; phase 10 (Kerberos) adds both.
+    also without SSPI, which a real Windows libpq always has; phase 13 (Kerberos) adds both.
   - On Windows it takes libpq's WIN32 branches, each a `@compileFor(OS_WINDOWS)` twin beside the Unix code:
     - the home is APPDATA's `postgresql` (KPG-42), with no default socket directory;
     - Windows' `is_absolute_path`, and no file permission checks;

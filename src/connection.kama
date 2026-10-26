@@ -69,6 +69,10 @@ type resource Connection implements Sendable, Transactional {
     uint8 txStatus = 73ui8;   // 'I'
     DynamicArray<string> paramNames;
     DynamicArray<string> paramValues;
+    // The text styles the server last reported, which a result is stamped with: "" while DateStyle is ISO and
+    // IntervalStyle postgres, the styles this client reads a date's or an interval's text in; else what was reported.
+    string dateStyle;
+    string intervalStyle;
     Optional<Owned<NoticeHandler>> handler;
     // The notifications received and not yet taken, oldest first, at most Limits.notifications of them; how many were
     // dropped for room; and whether that was logged since the queue was last read.
@@ -134,6 +138,8 @@ type resource Connection implements Sendable, Transactional {
         this.txStatus = 73ui8;
         this.paramNames = DynamicArray.empty();
         this.paramValues = DynamicArray.empty();
+        this.dateStyle = "";
+        this.intervalStyle = "";
         this.handler = Optional::None;
         this.pending = Deque.empty();
         this.droppedCount = 0i64;
@@ -183,6 +189,8 @@ type resource Connection implements Sendable, Transactional {
         this.txStatus = 73ui8;
         this.paramNames = DynamicArray.empty();
         this.paramValues = DynamicArray.empty();
+        this.dateStyle = "";
+        this.intervalStyle = "";
         this.handler = Optional::None;
         this.pending = Deque.empty();
         this.droppedCount = 0i64;
@@ -549,6 +557,11 @@ type resource Connection implements Sendable, Transactional {
     // Read the server's answer through ReadyForQuery: one result per statement, or the first error.
     unsafe fn Result<DynamicArray<Rows>, PgError> collect() {
         DynamicArray<Rows> results = DynamicArray.empty();
+        // The styles when the query was sent. A statement's change of one is reported only before ReadyForQuery
+        // (since PostgreSQL 14), after the rows of the statements that follow it: so every result is stamped, at the
+        // end, with a style that was not ISO at either end.
+        string datesBefore = copy this.dateStyle;
+        string intervalsBefore = copy this.intervalStyle;
         // Limits.resultBytes, for all the statements' rows together: past it they are dropped as they come.
         isize allowance = match (this.limits.resultBytes) { case Some(value: n): n; case None: -1; };
         bool over = false;
@@ -630,6 +643,10 @@ type resource Connection implements Sendable, Transactional {
         }
         if (failed.length() > 0) { return Result::Err(error: failed.remove(index: 0)); }
         if (over) { return Result::Err(error: overResult(limits: this.limits)); }
+        string dates = eitherStyle(before: datesBefore, after: this.dateStyle);
+        string intervals = eitherStyle(before: intervalsBefore, after: this.intervalStyle);
+        isize i = 0;
+        while (i < results.length()) { results[i].styled(dateStyle: dates, intervalStyle: intervals); i = i + 1; }
         return Result::Ok(value: give results);
     }
 
@@ -2064,7 +2081,11 @@ type resource Connection implements Sendable, Transactional {
                 case _: { return Result::Err(error: this.broken(detail: "unexpected response from server: a message out of place in a query's result")); }
             };
         }
-        if (chunk) { return Result::Ok(value: Rows.make(fields: copy this.openFields, rows: give rows, tag: "")); }
+        if (chunk) {
+            Rows part = Rows.make(fields: copy this.openFields, rows: give rows, tag: "");
+            part.styled(dateStyle: this.dateStyle, intervalStyle: this.intervalStyle);
+            return Result::Ok(value: give part);
+        }
         this.busy = false;
         this.streaming = false;
         this.bindPending = false;
@@ -2077,6 +2098,7 @@ type resource Connection implements Sendable, Transactional {
         if (copyRefused) { return Result::Err(error: PgError::Usage(detail: "COPY runs through startCopyIn/startCopyOut (or copyFrom/copyTo), not query; the statement was not run, or its output was discarded")); }
         if (over) { return Result::Err(error: overResult(limits: this.limits)); }
         Rows result = Rows.make(fields: copy this.openFields, rows: give rows, tag: give tag);
+        result.styled(dateStyle: this.dateStyle, intervalStyle: this.intervalStyle);
         if (suspended) { result.suspend(); }
         return Result::Ok(value: give result);
     }
@@ -2452,16 +2474,8 @@ type resource Connection implements Sendable, Transactional {
                     case NoticeResponse(fields: f): { this.deliver(fields: give f); }
                     case ErrorResponse(fields: f): { return Result::Err(error: PgError::Server(error: ServerError.make(fields: give f))); }
                     case ReadyForQuery(status: s): {
+                        // A client_encoding this client cannot read ended the session as it was reported (nextMessage).
                         this.ready(status: s);
-                        Optional<string> encoding = this.parameter(name: "client_encoding");
-                        match (give encoding) {
-                            case Some(value: e): {
-                                if (!e.equals(other: "UTF8")) {
-                                    return Result::Err(error: violation(detail: "the server's client_encoding is ".concat(other: e).concat(other: "; this client requires UTF8")));
-                                }
-                            }
-                            case None: { }
-                        };
                         return Result::Ok(value: Unit::Unit);
                     }
                     case _: {
@@ -2654,7 +2668,10 @@ type resource Connection implements Sendable, Transactional {
         };
     }
 
+    // A ParameterStatus. DateStyle and IntervalStyle are kept as the styles a result is stamped with.
     fn void setParameter(string name, string value) {
+        if (name.equals(other: "DateStyle")) { this.dateStyle = ""; if (!isIsoStyle(style: value)) { this.dateStyle = copy value; } }
+        if (name.equals(other: "IntervalStyle")) { this.intervalStyle = ""; if (!value.equals(other: "postgres")) { this.intervalStyle = copy value; } }
         isize found = -1;
         isize i = 0;
         while (i < this.paramNames.length() && found < 0) {
@@ -2668,17 +2685,31 @@ type resource Connection implements Sendable, Transactional {
 
     // The next message from the wire, as `framing` reads it: every message comes through here. A ParameterStatus that
     // would make more than Limits.parameters distinct parameters ends the session, since a server reports about
-    // twenty, and one that reports without end is not one to keep reading.
+    // twenty, and one that reports without end is not one to keep reading. So does a client_encoding other than UTF8,
+    // at startup or after a SET: every text this client reads is UTF-8, and the next value may not be.
     unsafe fn Result<BackendMessage, PgError> nextMessage(Deadline deadline, Framing framing) {
         Result<BackendMessage, PgError> r = this.wire.receive(deadline: deadline, framing: framing);
         bool overflow = match (r) {
             case Ok(value: m): match (m) { case ParameterStatus(name: n, value: v): this.parameterOverflows(name: n); case _: false; };
             case Err(error: e): false;
         };
-        if (!overflow) { return r; }
-        isize cap = match (this.limits.parameters) { case Some(value: k): k; case None: -1; };
-        this.lose();
-        return Result::Err(error: PgError::Limit(detail: "the server reported more than ${cap} parameters (Limits.parameters); the connection is closed"));
+        if (overflow) {
+            isize cap = match (this.limits.parameters) { case Some(value: k): k; case None: -1; };
+            this.lose();
+            return Result::Err(error: PgError::Limit(detail: "the server reported more than ${cap} parameters (Limits.parameters); the connection is closed"));
+        }
+        Optional<string> foreign = match (r) {
+            case Ok(value: m): match (m) { case ParameterStatus(name: n, value: v): foreignEncoding(name: n, value: v); case _: Optional::None; };
+            case Err(error: e): Optional::None;
+        };
+        match (give foreign) {
+            case Some(value: e): {
+                this.lose();
+                return Result::Err(error: violation(detail: "the server's client_encoding is ".concat(other: e).concat(other: "; this client requires UTF8")));
+            }
+            case None: { }
+        };
+        return r;
     }
 
     // Whether `name` would be a parameter past Limits.parameters: a new one, with the bound reached.
@@ -2887,6 +2918,28 @@ unsafe fn Result<string, PgError> saslText(const ref DynamicArray<uint8> data) {
         case Ok(value: s): Result::Ok(value: give s);
         case Err(error: e): Result::Err(error: PgError::Protocol(error: ProtocolError::NotUtf8(tag: 82ui8)));
     };
+}
+
+// The value of a client_encoding ParameterStatus that is not UTF8, the one encoding this client reads; None for any
+// other parameter.
+fn Optional<string> foreignEncoding(const ref string name, const ref string value) {
+    if (!name.equals(other: "client_encoding") || value.equals(other: "UTF8")) { return Optional::None; }
+    return Optional::Some(value: copy value);
+}
+
+// The style a result read across a query is stamped with: the one at its end if that is not ISO's (or postgres's), else
+// the one at its start. "" when both were.
+fn string eitherStyle(const ref string before, const ref string after) {
+    if (after.length() > 0) { return copy after; }
+    return copy before;
+}
+
+// A reported DateStyle whose output style is ISO: "ISO, MDY", as the server reports it, or "ISO" alone.
+fn bool isIsoStyle(const ref string style) {
+    string first = copy style;
+    Optional<isize> comma = style.find(substring: ",");
+    match (comma) { case Some(value: at): { first = style.substring(start: 0, end: at); } case None: { } };
+    return first.trim().toLower().equals(other: "iso");
 }
 
 // Every text-format value of a row is UTF-8: what the server sends in client_encoding UTF8, and what a value read

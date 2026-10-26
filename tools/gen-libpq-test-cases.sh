@@ -2,9 +2,11 @@
 # gen-libpq-test-cases.sh — what libpq itself says about connection settings, as test vectors:
 #
 #   tests/unit/src/libpq_cases.kama          require_auth values and how libpq parses them; .pgpass lines and
-#                                            service files with libpq's verdict on each
+#                                            service files with libpq's verdict on each; settings; replication
+#                                            values and DateStyle settings with the server's verdict on each
 #   tests/integration/src/libpq_cases.kama   require_auth against each authentication method, and the service
-#                                            file scenarios, to run against a live server
+#                                            file scenarios, to run against a live server; the same settings,
+#                                            replication values and DateStyle settings
 #
 # Two sources, and no expected value is typed by hand:
 #   - PostgreSQL's own TAP tests, pinned to the same REL_18_STABLE commit as gen-libpq-tables.sh (files pinned by
@@ -267,6 +269,7 @@ config|require_auth=bogus
 config|require_auth=,password
 config|require_auth=password,
 config|require_auth=!oauth
+config|not_a_keyword=1
 connect|port=99999
 connect|port=abc
 connect|port=0
@@ -287,6 +290,124 @@ rm -f "$err"
 EOF
 "$RT" exec -i -u postgres "$NAME" sh -c 'cat > /tmp/check_settings.sh' < "$tmp/check_settings.sh"
 "$RT" exec -i -u postgres "$NAME" sh /tmp/check_settings.sh < "$tmp/settings_inputs" > "$tmp/settings_verdicts.tsv"
+
+# ---- replication: the server's verdict on each value ------------------------------------------------------------------
+# Inputs only: a `replication` value. libpq sends it as given (build_startup_packet), and the server decides
+# (ProcessStartupPacket): a walsender for `database` and parse_bool's true values, a normal session for its false
+# values, FATAL for anything else. libpq connects as kp_trust, which has no replication line in pg_hba.conf, so a
+# walsender is refused: "no pg_hba.conf entry for replication connection", or for `database` "permission denied to
+# start WAL sender". The verdict is "ok", or "fail" and libpq's whole message in hex, the port written @PORT@.
+cat > "$tmp/replication_inputs" <<'EOF'
+false
+0
+off
+of
+OFF
+n
+no
+f
+fals
+FALSE
+true
+1
+on
+yes
+y
+t
+tru
+TRUE
+Yes
+database
+Database
+o
+00
+maybe
+truex
+EOF
+cat > "$tmp/check_replication.sh" <<'EOF'
+err=$(mktemp)
+while read -r value; do
+    if psql -X -A -t -q -w -d "host=127.0.0.1 port=5432 dbname=kp_test user=kp_trust sslmode=disable replication=$value" -c "select 1" >/dev/null 2>"$err"; then
+        printf '%s\tok\t\n' "$value"
+    else
+        text=$(sed -e 's/^psql: error: //' -e 's/, port 5432 failed/, port @PORT@ failed/' "$err")
+        printf '%s\tfail\t%s\n' "$value" "$(printf '%s' "$text" | od -An -tx1 -v | tr -d ' \n')"
+    fi
+done
+rm -f "$err"
+EOF
+"$RT" exec -i -u postgres "$NAME" sh -c 'cat > /tmp/check_replication.sh' < "$tmp/check_replication.sh"
+"$RT" exec -i -u postgres "$NAME" sh /tmp/check_replication.sh < "$tmp/replication_inputs" > "$tmp/replication_verdicts.tsv"
+[ "$(wc -l < "$tmp/replication_verdicts.tsv")" -eq "$(wc -l < "$tmp/replication_inputs")" ] || { echo "gen-libpq-test-cases: a replication case gave no verdict" >&2; exit 1; }
+
+# ---- DateStyle: the server's verdict on each setting -------------------------------------------------------------------
+# Inputs only: an `options` string and a PGDATESTYLE value ("-" for none). The question is whether they choose how
+# dates print, which decides whether this client sends DateStyle=ISO after them: a setting of the order alone (DMY,
+# European) does not. The server answers it. libpq connects twice as kp_trust, `options` behind a switch setting
+# DateStyle to Postgres, YMD the first time and German, YMD the second, and reads DateStyle back: when both show one
+# style, the setting chose it ("style", and the style shown); when each shows its own, it did not ("order"); "fail"
+# when the server refused it.
+cat > "$tmp/datestyle_inputs" <<'EOF'
+-c datestyle=SQL|-
+-cDateStyle=SQL|-
+--datestyle=SQL|-
+--DateStyle=German|-
+-c DATESTYLE=German|-
+-c datestyle=ISO|-
+-ec datestyle=SQL|-
+-ecdatestyle=SQL|-
+-S 4096 -c datestyle=SQL|-
+-S4096 -cdatestyle=SQL|-
+-e -c datestyle=SQL|-
+-E -c datestyle=SQL|-
+  -c   datestyle=SQL  |-
+-c datestyle=SQL,\ DMY|-
+-c datestyle=\"ISO\"|-
+-c datestyle=postgresql|-
+-c datestyle=SQL --|-
+-c search_path=x -c datestyle=German -c search_path=y|-
+-c datestyle=German -c datestyle=DMY|-
+-c datestyle=DMY -c datestyle=SQL|-
+-c datestyle=DMY|-
+-c datestyle=European|-
+-c datestyle=DEFAULT,\ DMY|-
+-c search_path=x|-
+-c search_path=datestyle=x|-
+-S 4096|-
+-e|-
+-eE|-
+|-
+|DMY
+|SQL
+|SQL, DMY
+|European
+|DEFAULT, DMY
+|default
+-c datestyle=SQL|DMY
+-c datestyle=DMY|German
+-c datestyle=-c|-
+-- -c datestyle=SQL|-
+EOF
+cat > "$tmp/check_datestyle.sh" <<'EOF'
+show() {  # show <DateStyle to start from> <options> <PGDATESTYLE, or ->
+    if [ "$3" = "-" ]; then
+        PGOPTIONS="-c datestyle=$1 $2" psql -X -A -t -q -w -d "host=127.0.0.1 port=5432 dbname=kp_test user=kp_trust sslmode=disable" -c "show DateStyle" 2>/dev/null
+    else
+        PGOPTIONS="-c datestyle=$1 $2" PGDATESTYLE="$3" psql -X -A -t -q -w -d "host=127.0.0.1 port=5432 dbname=kp_test user=kp_trust sslmode=disable" -c "show DateStyle" 2>/dev/null
+    fi
+}
+while IFS="|" read -r options envset; do
+    if a=$(show Postgres,YMD "$options" "$envset") && b=$(show German,YMD "$options" "$envset"); then
+        if [ "${a%%,*}" = "${b%%,*}" ]; then printf '%s\t%s\tstyle\t%s\n' "$options" "$envset" "${a%%,*}"
+        else printf '%s\t%s\torder\t\n' "$options" "$envset"; fi
+    else
+        printf '%s\t%s\tfail\t\n' "$options" "$envset"
+    fi
+done
+EOF
+"$RT" exec -i -u postgres "$NAME" sh -c 'cat > /tmp/check_datestyle.sh' < "$tmp/check_datestyle.sh"
+"$RT" exec -i -u postgres "$NAME" sh /tmp/check_datestyle.sh < "$tmp/datestyle_inputs" > "$tmp/datestyle_verdicts.tsv"
+[ "$(wc -l < "$tmp/datestyle_verdicts.tsv")" -eq "$(wc -l < "$tmp/datestyle_inputs")" ] || { echo "gen-libpq-test-cases: a DateStyle case gave no verdict" >&2; exit 1; }
 
 # ---- 006_service.pl: run as written, against recording stubs --------------------------------------------------------
 mkdir -p "$tmp/stub/PostgreSQL/Test"
@@ -481,7 +602,10 @@ parses; the cases that fail later fail on a live server and are in tests/integra
 repo's lines with libpq's verdict (\"ok\" when libpq found kp_password_pw for the host, port 5432, kp_test).
 Service files: this repo's files with libpq's verdict: \"user|database\" it connected as, or its error.
 Settings: this repo's connection strings, the stage libpq checks them at, and its verdict (\"ok\", or its error).
-libpq connected as kp_trust to 127.0.0.1, port 5432, kp_test, with sslmode=disable before the setting." <<EOF
+libpq connected as kp_trust to 127.0.0.1, port 5432, kp_test, with sslmode=disable before the setting.
+Replication: each value, whether libpq connected with it, and else its whole message (@PORT@ for the port).
+DateStyle: an options string and a PGDATESTYLE value (\"-\" for none), and the server's verdict: \"style\" when
+they choose how dates print (and the style), \"order\" when they do not, \"fail\" when it refused them." <<EOF
 requireAuthValues|$tmp/require_auth.tsv|1|string
 requireAuthOutcomes|$tmp/require_auth.tsv|2|bool
 requireAuthErrors|$tmp/require_auth.tsv|3|string
@@ -499,6 +623,13 @@ settingStages|$tmp/settings_verdicts.tsv|0|string
 settingStrings|$tmp/settings_verdicts.tsv|1|string
 settingAccepted|$tmp/settings_verdicts.tsv|2|bool
 settingErrors|$tmp/settings_verdicts.tsv|3|string
+replicationValues|$tmp/replication_verdicts.tsv|0|string
+replicationConnects|$tmp/replication_verdicts.tsv|1|bool
+replicationMessages|$tmp/replication_verdicts.tsv|2|string|hex
+datestyleOptions|$tmp/datestyle_verdicts.tsv|0|string
+datestyleEnvironments|$tmp/datestyle_verdicts.tsv|1|string
+datestyleVerdicts|$tmp/datestyle_verdicts.tsv|2|string
+datestyleChosen|$tmp/datestyle_verdicts.tsv|3|string
 EOF
 
 printf 'valid\t%s\n' "$(od -An -tx1 -v "$tmp/service_valid" | tr -d ' \n')" > "$tmp/service_valid.tsv"
@@ -514,7 +645,8 @@ connected and then whether pg_stat_ssl showed TLS, or else libpq\x27s whole mess
 @CLIENT@ stand for the test PKI, the client key copies, the server\x27s port and the client\x27s address.
 target_session_attrs: each mode with the server (P) and its standby (S) listed in each order (PS, SP, PP, SS), whether
 libpq connected and then whether the server it reached is in recovery, or else libpq\x27s whole message. @PORT@ and
-@STANDBY_PORT@ stand for the two ports." <<EOF
+@STANDBY_PORT@ stand for the two ports.
+Replication and DateStyle: as in tests/unit." <<EOF
 requireAuthMethods|$tmp/require_auth.tsv|0|string
 requireAuthSettings|$tmp/require_auth.tsv|1|string
 requireAuthConnects|$tmp/require_auth.tsv|2|bool
@@ -542,6 +674,13 @@ tsaOrders|$tmp/tsa_verdicts.tsv|1|string
 tsaConnects|$tmp/tsa_verdicts.tsv|2|bool
 tsaInRecovery|$tmp/tsa_verdicts.tsv|3|string
 tsaMessages|$tmp/tsa_verdicts.tsv|4|string|hex
+replicationValues|$tmp/replication_verdicts.tsv|0|string
+replicationConnects|$tmp/replication_verdicts.tsv|1|bool
+replicationMessages|$tmp/replication_verdicts.tsv|2|string|hex
+datestyleOptions|$tmp/datestyle_verdicts.tsv|0|string
+datestyleEnvironments|$tmp/datestyle_verdicts.tsv|1|string
+datestyleVerdicts|$tmp/datestyle_verdicts.tsv|2|string
+datestyleChosen|$tmp/datestyle_verdicts.tsv|3|string
 EOF
 
-echo "gen-libpq-test-cases: $(wc -l < "$tmp/require_auth.tsv" | tr -d ' ') require_auth cases (libpq agrees), $(wc -l < "$tmp/pgpass_upstream.tsv" | tr -d ' ')+$(wc -l < "$tmp/pgpass_verdicts.tsv" | tr -d ' ') .pgpass cases, $(wc -l < "$tmp/service_verdicts.tsv" | tr -d ' ') service files, $(wc -l < "$tmp/service_scenarios.tsv" | tr -d ' ') service scenarios, $(wc -l < "$tmp/settings_verdicts.tsv" | tr -d ' ') settings (PostgreSQL ${COMMIT%${COMMIT#????????}}, libpq $VERSION)"
+echo "gen-libpq-test-cases: $(wc -l < "$tmp/require_auth.tsv" | tr -d ' ') require_auth cases (libpq agrees), $(wc -l < "$tmp/pgpass_upstream.tsv" | tr -d ' ')+$(wc -l < "$tmp/pgpass_verdicts.tsv" | tr -d ' ') .pgpass cases, $(wc -l < "$tmp/service_verdicts.tsv" | tr -d ' ') service files, $(wc -l < "$tmp/service_scenarios.tsv" | tr -d ' ') service scenarios, $(wc -l < "$tmp/settings_verdicts.tsv" | tr -d ' ') settings, $(wc -l < "$tmp/replication_verdicts.tsv" | tr -d ' ') replication values, $(wc -l < "$tmp/datestyle_verdicts.tsv" | tr -d ' ') DateStyle settings (PostgreSQL ${COMMIT%${COMMIT#????????}}, libpq $VERSION)"

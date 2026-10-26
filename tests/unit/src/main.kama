@@ -6,7 +6,7 @@ import { core::println, postgres_unit_tests::protocolTests, postgres_unit_tests:
          postgres_unit_tests::extendedTests, postgres_unit_tests::tlsNameTests, postgres_unit_tests::tlsTests,
          postgres_unit_tests::negotiateTests, postgres_unit_tests::cancelTests, postgres_unit_tests::timeoutTests, postgres_unit_tests::transactionTests, postgres_unit_tests::copyTests, postgres_unit_tests::cacheTests, postgres_unit_tests::pipelineTests, postgres_unit_tests::pipelineTraceTests, postgres_unit_tests::batchTests, postgres_unit_tests::tsaTests, postgres_unit_tests::lbTests,
          postgres_unit_tests::resetTests, postgres_unit_tests::garbleTests, postgres_unit_tests::limitsTests,
-         postgres_unit_tests::lostTests, postgres_unit_tests::poolTests, postgres_unit_tests::captureLog, std::log::setLogSink };
+         postgres_unit_tests::lostTests, postgres_unit_tests::poolTests, postgres_unit_tests::parameterTests, postgres_unit_tests::captureLog, std::log::setLogSink };
 export { check };
 
 fn int32 check(bool ok, string what) {
@@ -27,6 +27,7 @@ fn uint8 main() {
     failed = failed + errorTests();
     failed = failed + configTests();
     failed = failed + connectionTests();
+    failed = failed + parameterTests();
     failed = failed + extendedTests();
     failed = failed + tlsNameTests();
     failed = failed + tlsTests();

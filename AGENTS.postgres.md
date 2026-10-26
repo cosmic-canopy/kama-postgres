@@ -107,7 +107,9 @@ release it is built and tested with, and the first with everything this package 
       file for both test programs);
     - for configuration and authentication, libpq itself (`tools/gen-libpq-test-cases.sh`): the cases of
       PostgreSQL's `001_password.pl` and `006_service.pl`, and the container's libpq asked live about
-      `.pgpass` files, service files and settings.
+      `.pgpass` files, service files and settings. The same script asks the server which `replication` values make
+      a walsender, and which `options` and PGDATESTYLE values choose a DateStyle (a sentinel style set first, two
+      ways: a value that chose one shows it both times).
     - for SASLprep, PostgreSQL's `test_saslprep` module and the SCRAM verifiers a live server stores
       (`tools/gen-saslprep.sh`).
     - for TLS (`tools/gen-ssl-vectors.sh`, no server needed): `001_ssltests.pl`'s host-name cases with upstream's
@@ -155,6 +157,9 @@ release it is built and tested with, and the first with everything this package 
     upstream's md5 section of `001_password.pl`.
   - The database `kp_notice` raises a NOTICE on every login (a login event trigger, 17 and later), for testing
     startup notices.
+  - The database `kp_style` has its own DateStyle (German) and IntervalStyle (sql_standard). This client's
+    DateStyle=ISO startup parameter outranks the first, and it does not send the second. `tools/pg.sh up` makes a
+    server from before it again.
   - `tools/pg.sh stop|start|restart` act on the primary's own container: a fast shutdown (the image's STOPSIGNAL is
     SIGINT), with PGDATA kept. `up` starts a stopped server again rather than making a new one.
   - `tools/pg.sh smoke` logs in once per method with the container's own psql. When an integration test
@@ -181,6 +186,8 @@ release it is built and tested with, and the first with everything this package 
     generic functions stays small.
   - `rowAs` follows kama's serde: a field with no column is an error unless it is `Optional` (None) or
     `@field(default)` (its declared value). The derive decides that, not the reader.
+  - A read is refused when the reader failed, even if `T.deserialize` returned `Ok` (`unlessFailed`): std's
+    collections return `Ok` and empty when the value is not an array (KPG-49).
 
 - **One reader, driven by a queue.** `Connection.readRows` reads every result, and checks each message's place
   against the queue of commands sent (`queue`, of `PipelineCommand`s), as libpq's PGcmdQueueEntry does. A plain
@@ -224,7 +231,18 @@ release it is built and tested with, and the first with everything this package 
 
 - **A connection is libpq's, step for step.**
   - `Config` resolves settings in libpq's order, and every setting is either honoured or refused with a clear
-    error. Nothing is silently ignored.
+    error. Nothing is silently ignored, and a keyword libpq does not know is refused, even one set with
+    `ConnInfo.set`. The exceptions are libpq's own: `sslcompression`, `krbsrvname`, `gsslib`, `gssdelegation` and
+    `oauth_*`, which a libpq built as this client is accepts and does not read (phases 13 and 11 honour them).
+  - It departs from libpq in one startup parameter: DateStyle=ISO, as pgjdbc and sqlx send it, unless PGDATESTYLE or
+    `options` chooses a style (`Config.buildStartup`; `options` is read as the server splits and walks it).
+    IntervalStyle is not sent, since PgBouncer before 1.20 refuses it.
+  - Every ParameterStatus goes through `Connection.nextMessage` and `setParameter`. A client_encoding other than UTF8
+    ends the session there, at startup or after a SET. DateStyle and IntervalStyle are kept, and every result is
+    stamped with them (`Rows`' `dateStyle` and `intervalStyle`, "" for ISO and postgres): `collect` stamps at the end,
+    with the style at either end of the query, because a server reports a change just before ReadyForQuery (since
+    PostgreSQL 14). A text date or interval under another style decodes to `Cell::Opaque`, which reads only as a
+    string, and a typed read's failure names the style.
   - This client is libpq built with SSL (Mbed TLS) and without GSSAPI, and says so in libpq's words. On Windows it is
     also without SSPI, which a real Windows libpq always has; phase 13 (Kerberos) adds both.
   - On Windows it takes libpq's WIN32 branches, each a `@compileFor(OS_WINDOWS)` twin beside the Unix code:

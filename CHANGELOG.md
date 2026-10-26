@@ -6,6 +6,35 @@ All notable changes to this package are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **DateStyle=ISO is sent at startup**, as pgjdbc and sqlx send it, so a date's text is ISO's whatever the server, the
+  role or the database would print. libpq sends none. It is left out when the caller chooses a style, in PGDATESTYLE or
+  with `-c datestyle=…` (or `--datestyle=…`) in `options`. A setting of the order alone (`DMY`, `European`) keeps it:
+  ISO sets how dates print, not the order a literal is read in. As a startup parameter it outranks
+  `ALTER ROLE … SET DateStyle` and `ALTER DATABASE … SET DateStyle`, and `resetSession` returns to it.
+- **A typed read of a date's or an interval's text printed in another style is `PgError::Value`**, naming the style
+  the server reported: a `date`, `timestamp` or `timestamptz` under a DateStyle other than ISO, or an `interval`
+  under an IntervalStyle other than postgres. A read as a string is unchanged, a value whose text still parses reads,
+  and binary values (the extended protocol's) are not affected. IntervalStyle is not sent: PgBouncer before 1.20
+  refuses a startup parameter it does not track, and no peer sends it. Under another style, a typed read had failed
+  with `"…" is not a value of the type read`.
+- **A keyword libpq does not know is refused** by `Config.resolve` with libpq's words, `invalid connection option
+  "…"`, when it was set with `ConnInfo.set`. A connection string already refused one. `sslcompression`, `krbsrvname`,
+  `gsslib`, `gssdelegation` and the `oauth_*` keywords are still accepted and not read, as a libpq built as this
+  client is accepts them.
+- **`SET client_encoding` to anything but UTF8 ends the session as the server reports it**, in the words of the
+  startup check: "the server's client_encoding is LATIN1; this client requires UTF8". It used to end at the first
+  value that was not ASCII.
+
+### Fixed
+- **A column that is not an array, read as a `DynamicArray`, is refused.** It had read as an empty array, because
+  std's collections return `Ok` when the reader refuses their `beginArray` (KPG-49). `column`, `columnOpt` and
+  `rowAs` now check the reader's own failure after the type's `deserialize` returns: "column 0 ("n", int4) cannot be
+  read as an array".
+- **`replication` set to a false value** (`false`, `0`, `off`, `no`, …) is sent as libpq sends it, and the server
+  opens a normal session. Only `database` and the true values, which make a replication connection, are refused. A
+  value the server does not accept is sent too, so the server refuses it in its own words.
+
 ## [0.4.0] — 2026-10-24
 
 Phase 9. It adds Windows (x86-64): the client follows libpq's Windows rules, read from its WIN32 branches, and words

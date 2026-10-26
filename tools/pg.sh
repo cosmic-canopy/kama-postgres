@@ -143,6 +143,11 @@ case "$cmd" in
             echo "pg.sh: $NAME predates its standby; recreating it"
             "$RT" rm -f "$NAME" "$STANDBY" >/dev/null 2>&1 || true
         fi
+        # A server from before the kp_style database (10-roles.sql) is made again.
+        if running && ! "$RT" exec "$NAME" psql -X -A -t -q -U postgres -d postgres -c "select datname from pg_database where datname = 'kp_style'" 2>/dev/null | grep -q kp_style; then
+            echo "pg.sh: $NAME predates the kp_style database; recreating it"
+            "$RT" rm -f "$NAME" "$STANDBY" >/dev/null 2>&1 || true
+        fi
         if running; then
             echo "pg.sh: $NAME already running on 127.0.0.1:$PORT"
         else

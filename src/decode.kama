@@ -83,11 +83,13 @@ unsafe fn Cell textCell(ConstView<uint8> raw) {
     return match (give t) { case Ok(value: s): Cell::Text(text: give s); case Err(error: e): Cell::Bad(why: e.message()); };
 }
 
-// A column's value: an array's elements go to `elements`, and the cell names them.
-unsafe fn Cell decodeColumn(ref DynamicArray<Cell> elements, uint32 oid, int16 format, ConstView<uint8> raw, bool isNull) {
+// A column's value: an array's elements go to `elements`, and the cell names them. `dates` and `intervals` are the
+// styles the result's text is in (Rows' dateStyle and intervalStyle).
+unsafe fn Cell decodeColumn(ref DynamicArray<Cell> elements, uint32 oid, int16 format, ConstView<uint8> raw, bool isNull,
+                            const ref string dates, const ref string intervals) {
     if (isNull) { return Cell::Null; }
     uint32 element = elementType(arrayOid: oid);
-    if (element == 0ui32) { return decodeValue(oid: oid, format: format, raw: raw, isNull: false); }
+    if (element == 0ui32) { return decodeValue(oid: oid, format: format, raw: raw, isNull: false, dates: dates, intervals: intervals); }
     Result<ArrayValues, DecodeError> r = decodeArray(format: format, raw: raw, elementOid: element);
     ArrayValues a = match (give r) {
         case Ok(value: v): give v;
@@ -101,7 +103,7 @@ unsafe fn Cell decodeColumn(ref DynamicArray<Cell> elements, uint32 oid, int16 f
     DynamicArray<bool> nulls = DynamicArray.withCapacity(capacity: a.count());
     isize i = 0;
     while (i < a.count()) {
-        Cell c = decodeValue(oid: element, format: a.format(), raw: a.value(index: i), isNull: a.isNull(index: i));
+        Cell c = decodeValue(oid: element, format: a.format(), raw: a.value(index: i), isNull: a.isNull(index: i), dates: dates, intervals: intervals);
         string bad = match (c) { case Bad(why: w): copy w; case _: ""; };
         if (bad.length() > 0) { return Cell::Bad(why: "element ${i}: ".concat(other: bad)); }
         texts.add(item: cellText(c: c));
@@ -115,7 +117,7 @@ unsafe fn Cell decodeColumn(ref DynamicArray<Cell> elements, uint32 oid, int16 f
 }
 
 // One value of a type that is not an array.
-unsafe fn Cell decodeValue(uint32 oid, int16 format, ConstView<uint8> raw, bool isNull) {
+unsafe fn Cell decodeValue(uint32 oid, int16 format, ConstView<uint8> raw, bool isNull, const ref string dates, const ref string intervals) {
     if (isNull) { return Cell::Null; }
     if (oid == INT2) {
         Result<int16, DecodeError> r = decodeInt2(format: format, raw: raw);
@@ -150,7 +152,11 @@ unsafe fn Cell decodeValue(uint32 oid, int16 format, ConstView<uint8> raw, bool 
         return match (give r) { case Ok(value: v): Cell::Bytes(bytes: give v); case Err(error: e): Cell::Bad(why: e.message()); };
     }
     // Every other type a value of which is read as text. In text format that is the server's own text.
-    if (format == FORMAT_TEXT) { return textCell(raw: raw); }
+    if (format == FORMAT_TEXT) {
+        string style = styleProblem(oid: oid, dates: dates, intervals: intervals);
+        if (style.length() > 0) { return styledCell(raw: raw, why: style); }
+        return textCell(raw: raw);
+    }
     if (format != FORMAT_BINARY) { return Cell::Bad(why: "a value in format ${format}, which is neither text nor binary"); }
     if (oid == TEXT || oid == VARCHAR || oid == BPCHAR || oid == NAME || oid == JSON) { return textCell(raw: raw); }
     if (oid == JSONB) {
@@ -181,6 +187,28 @@ unsafe fn Cell decodeValue(uint32 oid, int16 format, ConstView<uint8> raw, bool 
         return match (give r) { case Ok(value: n): Cell::Text(text: n.text()); case Err(error: e): Cell::Bad(why: e.message()); };
     }
     return Cell::Bad(why: "this client has no codec for a binary value of this type");
+}
+
+// Why a typed read cannot take this type's text in these styles, or "": a date's, a timestamp's and a timestamptz's
+// text is read as DateStyle ISO prints it, and an interval's as IntervalStyle postgres does (psycopg reads an interval
+// so too). A time's does not depend on DateStyle (EncodeTimeOnly).
+fn string styleProblem(uint32 oid, const ref string dates, const ref string intervals) {
+    if ((oid == DATE || oid == TIMESTAMP || oid == TIMESTAMPTZ) && dates.length() > 0) {
+        string type = typeName(oid: oid);
+        return "the session's DateStyle is \"".concat(other: dates).concat(other: "\": a ").concat(other: type)
+            .concat(other: "'s text is read as DateStyle ISO prints it (read the column as a string, or SET DateStyle = 'ISO')");
+    }
+    if (oid == INTERVAL && intervals.length() > 0) {
+        return "the session's IntervalStyle is \"".concat(other: intervals)
+            .concat(other: "\": an interval's text is read as IntervalStyle postgres prints it (read the column as a string, or SET IntervalStyle = 'postgres')");
+    }
+    return "";
+}
+
+// A text value that reads only as a string, and why.
+unsafe fn Cell styledCell(ConstView<uint8> raw, const ref string why) {
+    Result<string, DecodeError> t = utf8Text(raw: raw);
+    return match (give t) { case Ok(value: s): Cell::Opaque(text: give s, why: copy why); case Err(error: e): Cell::Bad(why: e.message()); };
 }
 
 // The value's text if it came as text (already decoded once, so it is UTF-8), else "".
@@ -467,8 +495,13 @@ type resource CellReader implements Deserializer {
         // A type's own deserialize refused the text it was given (Uuid, Timestamp, Numeric, …). That value was
         // read, so it is the one before the next.
         if (this.element > this.firstElement) { this.element = this.element - 1; }
-        string text = match (this.cells[this.at()]) { case Text(text: t): copy t; case _: ""; };
-        this.refuse(p: Problem::Undecodable, what: w, detail: "\"".concat(other: text).concat(other: "\" is not a value of the type read"), kind: kind);
+        // A value that reads only as a string says why it is no more.
+        string detail = match (this.cells[this.at()]) { case Opaque(text: t, why: y): copy y; case _: ""; };
+        if (detail.length() == 0) {
+            string text = match (this.cells[this.at()]) { case Text(text: t): copy t; case _: ""; };
+            detail = "\"".concat(other: text).concat(other: "\" is not a value of the type read");
+        }
+        this.refuse(p: Problem::Undecodable, what: w, detail: give detail, kind: kind);
     }
     public const fn DeErrorKind errorKind() { return this.code; }
     // What the next value is, unread, for a type that reads whatever it finds (an untyped JSON value): a whole row is
@@ -548,7 +581,8 @@ unsafe fn CellReader valueReader(const ref Rows rows, isize row, isize index) {
     DynamicArray<Cell> cells = DynamicArray.empty();
     DynamicArray<Cell> elements = DynamicArray.empty();
     cells.add(item: decodeColumn(elements: ref elements, oid: rows.field(index: index).typeOid(), format: rows.field(index: index).format(),
-                                 raw: rows.values(row: row).value(column: index), isNull: rows.isNull(row: row, column: index)));
+                                 raw: rows.values(row: row).value(column: index), isNull: rows.isNull(row: row, column: index),
+                                 dates: rows.dateStyleOf(), intervals: rows.intervalStyleOf()));
     return CellReader.make(cells: give cells, elements: give elements, labels: DynamicArray.empty(), whole: false);
 }
 
@@ -568,7 +602,8 @@ unsafe fn Result<CellReader, PgError> rowReader(const ref Rows rows, isize row) 
             earlier = earlier + 1;
         }
         cells.add(item: decodeColumn(elements: ref elements, oid: rows.field(index: c).typeOid(), format: rows.field(index: c).format(),
-                                     raw: rows.values(row: row).value(column: c), isNull: rows.isNull(row: row, column: c)));
+                                     raw: rows.values(row: row).value(column: c), isNull: rows.isNull(row: row, column: c),
+                                     dates: rows.dateStyleOf(), intervals: rows.intervalStyleOf()));
         labels.add(item: copy rows.field(index: c).name());
         c = c + 1;
     }
@@ -581,9 +616,20 @@ unsafe fn Result<T, PgError> column<T: Deserializable<T>>(const ref Rows rows, i
     CellReader r = valueReader(rows: rows, row: row, index: index);
     Result<T, Owned<Error>> v = T.deserialize(r: r);
     return match (give v) {
-        case Ok(value: x): Result::Ok(value: give x);
+        case Ok(value: x): unlessFailed::<T>(r: r, rows: rows, index: index, value: give x);
         case Err(error: e): Result::Err(error: readFailure(r: r, rows: rows, index: index, e: give e));
     };
+}
+
+// A value T.deserialize returned, unless the reader failed under it: the reader's failure is the answer even when
+// the type's own deserialize returns Ok, as std's collections do when the value is not an array (KPG-49).
+unsafe fn Result<T, PgError> unlessFailed<T>(const ref CellReader r, const ref Rows rows, isize index, T value) {
+    if (r.failed()) {
+        T dropped = give value;
+        Owned<Error> cause = new DeError.of(kind: r.errorKind());
+        return Result::Err(error: readFailure(r: r, rows: rows, index: index, e: give cause));
+    }
+    return Result::Ok(value: give value);
 }
 
 // The value of column `index` of row `row`, as T, or None for NULL.
@@ -604,7 +650,7 @@ unsafe fn Result<T, PgError> rowAs<T: Deserializable<T>>(const ref Rows rows, is
     CellReader r = match (give made) { case Ok(value: x): give x; case Err(error: e): { return Result::Err(error: give e); } };
     Result<T, Owned<Error>> v = T.deserialize(r: r);
     return match (give v) {
-        case Ok(value: x): Result::Ok(value: give x);
+        case Ok(value: x): unlessFailed::<T>(r: r, rows: rows, index: -1, value: give x);
         case Err(error: e): Result::Err(error: readFailure(r: r, rows: rows, index: -1, e: give e));
     };
 }

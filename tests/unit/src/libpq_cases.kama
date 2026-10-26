@@ -8,8 +8,11 @@
 // Service files: this repo's files with libpq's verdict: "user|database" it connected as, or its error.
 // Settings: this repo's connection strings, the stage libpq checks them at, and its verdict ("ok", or its error).
 // libpq connected as kp_trust to 127.0.0.1, port 5432, kp_test, with sslmode=disable before the setting.
+// Replication: each value, whether libpq connected with it, and else its whole message (@PORT@ for the port).
+// DateStyle: an options string and a PGDATESTYLE value ("-" for none), and the server's verdict: "style" when
+// they choose how dates print (and the style), "order" when they do not, "fail" when it refused them.
 import { std::collections::DynamicArray };
-export { requireAuthValues, requireAuthOutcomes, requireAuthErrors, pgpassUpstreamFiles, pgpassUpstreamUsers, pgpassUpstreamFound, pgpassFiles, pgpassHosts, pgpassFound, serviceFiles, serviceNames, serviceConnected, serviceResults, settingStages, settingStrings, settingAccepted, settingErrors };
+export { requireAuthValues, requireAuthOutcomes, requireAuthErrors, pgpassUpstreamFiles, pgpassUpstreamUsers, pgpassUpstreamFound, pgpassFiles, pgpassHosts, pgpassFound, serviceFiles, serviceNames, serviceConnected, serviceResults, settingStages, settingStrings, settingAccepted, settingErrors, replicationValues, replicationConnects, replicationMessages, datestyleOptions, datestyleEnvironments, datestyleVerdicts, datestyleChosen };
 
 fn DynamicArray<string> requireAuthValues() {
     DynamicArray<string> v = DynamicArray.empty();
@@ -413,6 +416,7 @@ fn DynamicArray<string> settingStages() {
     v.add(item: "config");
     v.add(item: "config");
     v.add(item: "config");
+    v.add(item: "config");
     v.add(item: "connect");
     v.add(item: "connect");
     v.add(item: "connect");
@@ -472,6 +476,7 @@ fn DynamicArray<string> settingStrings() {
     v.add(item: "require_auth=,password");
     v.add(item: "require_auth=password,");
     v.add(item: "require_auth=!oauth");
+    v.add(item: "not_a_keyword=1");
     v.add(item: "port=99999");
     v.add(item: "port=abc");
     v.add(item: "port=0");
@@ -536,6 +541,7 @@ fn DynamicArray<bool> settingAccepted() {
     v.add(item: false);
     v.add(item: false);
     v.add(item: false);
+    v.add(item: false);
     return v;
 }
 
@@ -590,10 +596,277 @@ fn DynamicArray<string> settingErrors() {
     v.add(item: "invalid require_auth value: \"\"");
     v.add(item: "invalid require_auth value: \"\"");
     v.add(item: "");
+    v.add(item: "invalid connection option \"not_a_keyword\"");
     v.add(item: "invalid port number: \"99999\"");
     v.add(item: "invalid integer value \"abc\" for connection option \"port\"");
     v.add(item: "invalid port number: \"0\"");
     v.add(item: "could not translate host name \"no-such-host.invalid\" to address: Name or service not known");
     v.add(item: "could not parse network address \"999.0.0.1\": Name or service not known");
+    return v;
+}
+
+fn DynamicArray<string> replicationValues() {
+    DynamicArray<string> v = DynamicArray.empty();
+    v.add(item: "false");
+    v.add(item: "0");
+    v.add(item: "off");
+    v.add(item: "of");
+    v.add(item: "OFF");
+    v.add(item: "n");
+    v.add(item: "no");
+    v.add(item: "f");
+    v.add(item: "fals");
+    v.add(item: "FALSE");
+    v.add(item: "true");
+    v.add(item: "1");
+    v.add(item: "on");
+    v.add(item: "yes");
+    v.add(item: "y");
+    v.add(item: "t");
+    v.add(item: "tru");
+    v.add(item: "TRUE");
+    v.add(item: "Yes");
+    v.add(item: "database");
+    v.add(item: "Database");
+    v.add(item: "o");
+    v.add(item: "00");
+    v.add(item: "maybe");
+    v.add(item: "truex");
+    return v;
+}
+
+fn DynamicArray<bool> replicationConnects() {
+    DynamicArray<bool> v = DynamicArray.empty();
+    v.add(item: true);
+    v.add(item: true);
+    v.add(item: true);
+    v.add(item: true);
+    v.add(item: true);
+    v.add(item: true);
+    v.add(item: true);
+    v.add(item: true);
+    v.add(item: true);
+    v.add(item: true);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    v.add(item: false);
+    return v;
+}
+
+fn DynamicArray<string> replicationMessages() {
+    DynamicArray<string> v = DynamicArray.empty();
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  no pg_hba.conf entry for replication connection from host \"127.0.0.1\", user \"kp_trust\", no encryption");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  no pg_hba.conf entry for replication connection from host \"127.0.0.1\", user \"kp_trust\", no encryption");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  no pg_hba.conf entry for replication connection from host \"127.0.0.1\", user \"kp_trust\", no encryption");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  no pg_hba.conf entry for replication connection from host \"127.0.0.1\", user \"kp_trust\", no encryption");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  no pg_hba.conf entry for replication connection from host \"127.0.0.1\", user \"kp_trust\", no encryption");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  no pg_hba.conf entry for replication connection from host \"127.0.0.1\", user \"kp_trust\", no encryption");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  no pg_hba.conf entry for replication connection from host \"127.0.0.1\", user \"kp_trust\", no encryption");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  no pg_hba.conf entry for replication connection from host \"127.0.0.1\", user \"kp_trust\", no encryption");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  no pg_hba.conf entry for replication connection from host \"127.0.0.1\", user \"kp_trust\", no encryption");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  permission denied to start WAL sender\nDETAIL:  Only roles with the REPLICATION attribute may start a WAL sender process.");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  invalid value for parameter \"replication\": \"Database\"\nHINT:  Valid values are: \"false\", 0, \"true\", 1, \"database\".");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  invalid value for parameter \"replication\": \"o\"\nHINT:  Valid values are: \"false\", 0, \"true\", 1, \"database\".");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  invalid value for parameter \"replication\": \"00\"\nHINT:  Valid values are: \"false\", 0, \"true\", 1, \"database\".");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  invalid value for parameter \"replication\": \"maybe\"\nHINT:  Valid values are: \"false\", 0, \"true\", 1, \"database\".");
+    v.add(item: "connection to server at \"127.0.0.1\", port @PORT@ failed: FATAL:  invalid value for parameter \"replication\": \"truex\"\nHINT:  Valid values are: \"false\", 0, \"true\", 1, \"database\".");
+    return v;
+}
+
+fn DynamicArray<string> datestyleOptions() {
+    DynamicArray<string> v = DynamicArray.empty();
+    v.add(item: "-c datestyle=SQL");
+    v.add(item: "-cDateStyle=SQL");
+    v.add(item: "--datestyle=SQL");
+    v.add(item: "--DateStyle=German");
+    v.add(item: "-c DATESTYLE=German");
+    v.add(item: "-c datestyle=ISO");
+    v.add(item: "-ec datestyle=SQL");
+    v.add(item: "-ecdatestyle=SQL");
+    v.add(item: "-S 4096 -c datestyle=SQL");
+    v.add(item: "-S4096 -cdatestyle=SQL");
+    v.add(item: "-e -c datestyle=SQL");
+    v.add(item: "-E -c datestyle=SQL");
+    v.add(item: "  -c   datestyle=SQL  ");
+    v.add(item: "-c datestyle=SQL,\\ DMY");
+    v.add(item: "-c datestyle=\\\"ISO\\\"");
+    v.add(item: "-c datestyle=postgresql");
+    v.add(item: "-c datestyle=SQL --");
+    v.add(item: "-c search_path=x -c datestyle=German -c search_path=y");
+    v.add(item: "-c datestyle=German -c datestyle=DMY");
+    v.add(item: "-c datestyle=DMY -c datestyle=SQL");
+    v.add(item: "-c datestyle=DMY");
+    v.add(item: "-c datestyle=European");
+    v.add(item: "-c datestyle=DEFAULT,\\ DMY");
+    v.add(item: "-c search_path=x");
+    v.add(item: "-c search_path=datestyle=x");
+    v.add(item: "-S 4096");
+    v.add(item: "-e");
+    v.add(item: "-eE");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "-c datestyle=SQL");
+    v.add(item: "-c datestyle=DMY");
+    v.add(item: "-c datestyle=-c");
+    v.add(item: "-- -c datestyle=SQL");
+    return v;
+}
+
+fn DynamicArray<string> datestyleEnvironments() {
+    DynamicArray<string> v = DynamicArray.empty();
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "-");
+    v.add(item: "DMY");
+    v.add(item: "SQL");
+    v.add(item: "SQL, DMY");
+    v.add(item: "European");
+    v.add(item: "DEFAULT, DMY");
+    v.add(item: "default");
+    v.add(item: "DMY");
+    v.add(item: "German");
+    v.add(item: "-");
+    v.add(item: "-");
+    return v;
+}
+
+fn DynamicArray<string> datestyleVerdicts() {
+    DynamicArray<string> v = DynamicArray.empty();
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "order");
+    v.add(item: "style");
+    v.add(item: "style");
+    v.add(item: "fail");
+    v.add(item: "fail");
+    return v;
+}
+
+fn DynamicArray<string> datestyleChosen() {
+    DynamicArray<string> v = DynamicArray.empty();
+    v.add(item: "SQL");
+    v.add(item: "SQL");
+    v.add(item: "SQL");
+    v.add(item: "German");
+    v.add(item: "German");
+    v.add(item: "ISO");
+    v.add(item: "SQL");
+    v.add(item: "SQL");
+    v.add(item: "SQL");
+    v.add(item: "SQL");
+    v.add(item: "SQL");
+    v.add(item: "SQL");
+    v.add(item: "SQL");
+    v.add(item: "SQL");
+    v.add(item: "ISO");
+    v.add(item: "Postgres");
+    v.add(item: "SQL");
+    v.add(item: "German");
+    v.add(item: "German");
+    v.add(item: "SQL");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "SQL");
+    v.add(item: "SQL");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "");
+    v.add(item: "SQL");
+    v.add(item: "German");
+    v.add(item: "");
+    v.add(item: "");
     return v;
 }

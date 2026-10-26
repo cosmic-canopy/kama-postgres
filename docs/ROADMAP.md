@@ -3,8 +3,8 @@
 Where this is, 2026-10-25: phases 0–9 are done. 0.4.0 carries phase 9 (Windows), on kama 0.9.734, and is published.
 "Parity with the peers" (below), the survey of what the package lacks against nine peers, was triaged with the
 maintainer on 2026-10-25, and it ordered the phases from 10 on: **10** corrections, benchmarks and the hot paths;
-**11** production features; **12** types; **13** Kerberos; **14** replication. **Next: phase 10, S1** (see "Phase 10,
-planned"); S0 recorded the triage. 0.3.0 carries phase 8, on kama 0.9.719, and is published. 0.2.0 carried phase 7,
+**11** production features; **12** types; **13** Kerberos; **14** replication. **Next: phase 10, S2** (see "Phase 10,
+planned"); S0 recorded the triage, and S1 (configuration and session) is done. 0.3.0 carries phase 8, on kama 0.9.719, and is published. 0.2.0 carried phase 7,
 and 0.2.1 is 0.2.0 on kama 0.9.667. 0.1.0 was phases 0–6, with `@kama/tls` 0.1.0. The client connects and queries on
 every supported server (14–18, 19 beta), debug and release, in plaintext and over TLS:
 - **Connecting.** It resolves its configuration exactly as libpq does: connection string, service file, PG*
@@ -69,7 +69,7 @@ matrix.
 | 7 | Statement cache, transactions and savepoints, COPY, waiting for LISTEN/NOTIFY, pipelining and batches, cancel and query timeouts, `target_session_attrs` and `load_balance_hosts` | **done** (0.2.0, published 2026-10-03) |
 | 8 | Scoped transactions; pool (cross-isolate, with maintenance); hardening (server restart, bounded memory, hostile input); examples; docs. Ends at 0.3.0 | **done** (0.3.0): S0 (0.2.1), S0b, S1, the port to kama 0.9.673, S2, S3, the port to 0.9.690, S4, S5, S6, the port to 0.9.719 and S7 |
 | 9 | Windows: libpq's WIN32 branches, a native server on Windows, Windows CI legs. Ends at 0.4.0 | **done** (0.4.0, published 2026-10-24): S0–S5, CI green on every leg |
-| 10 | Corrections (the code made true to its docs where the docs describe the better behaviour), benchmarks against five peers, and the hot paths, each fix measured. 0.4.1 after S2, ends at 0.5.0 | **planned**: S0 done (the triage recorded); see "Phase 10, planned" |
+| 10 | Corrections (the code made true to its docs where the docs describe the better behaviour), benchmarks against five peers, and the hot paths, each fix measured. 0.4.1 after S2, ends at 0.5.0 | **in progress**: S0 (the triage recorded) and S1 (configuration and session) done; see "Phase 10, planned" |
 | 11 | Production features: a password provider, OAuth's token provider, pool hooks, statistics and drain, tracing hooks, a retry helper for serialization failures, a one-round-trip mode, host recheck, a listener that reconnects, escaping | triaged |
 | 12 | Types: the codec design first, then inet/cidr and ranges, catalog loading, arrays of more dimensions, other typed values, composites, binary parameters when described, a typed binary COPY | triaged |
 | 13 | Kerberos: GSSAPI (Linux, macOS) and SSPI (Windows) through the platforms' libraries, and `gssencmode` | triaged, design first |
@@ -382,6 +382,17 @@ Three more, from the same session:
   - The client sets DateStyle=ISO and IntervalStyle=postgres at startup, unless the caller sets them.
   - A typed date or interval read in text, under another reported style, fails clearly.
   - This departs from libpq, which sets neither, since it parses no dates. pgjdbc and sqlx set DateStyle at startup.
+  - **Amended 2026-10-26, in S1: IntervalStyle is not sent.** The maintainer asked what the peers do and what the
+    production answer is:
+    - No peer sends IntervalStyle. pgjdbc sends `DateStyle=ISO`, sqlx `ISO, MDY`, and tokio-postgres and postgres.js
+      neither.
+    - PgBouncer before 1.20 (July 2023) refuses a startup parameter it does not track, and IntervalStyle joined its
+      list only in 1.20; Debian 12 ships 1.18 and Ubuntu 22.04 1.16. DateStyle has always been on it.
+    - On a change, pgjdbc closes the session when DateStyle stops beginning with ISO. psycopg reads the four date
+      styles and fails a read of an interval under any IntervalStyle but postgres.
+    - So: DateStyle=ISO at startup (ISO alone, which keeps the server's date order for reading literals), and both
+      styles checked when a value is read, as psycopg checks IntervalStyle. The read fails clearly and the session
+      stays open; here only `simpleQuery` gives dates as text.
 - **Queries checked against a database at build time (sqlx's `query!`) are dropped.** kama's comptime is
   "deterministic and effect-free: no I/O" (cstar's SPEC).
 
@@ -452,14 +463,14 @@ departure from upstream libpq or a reference, with its evidence.
 | # | Where | Resolution | Proved by |
 |---|---|---|---|
 | 1 | README.md, src/postgres.kama:10 | **Done in S0.** The README says inet/cidr and ranges read as text, and `Inet` is out of the header. The types come in phase 12 | doc |
-| 2 | `src/types/datetime.kama:18`; `buildStartup` (`src/config.kama`); `nextMessage` (`src/connection.kama`) | DateStyle as decided above. Ours are skipped when `options` or PGDATESTYLE sets one. `Rows` carries "the styles are ISO" as a value, and a typed text date or interval read otherwise is `PgError::Value` **(dep.: libpq sets neither; pgjdbc and sqlx do)** | unit: the startup bytes, and a ParameterStatus mid-session; integration: `SET DateStyle='SQL, DMY'`, and ISO again after `resetSession` |
+| 2 | `src/types/datetime.kama:18`; `buildStartup` (`src/config.kama`); `nextMessage` (`src/connection.kama`) | **Done in S1.** DateStyle=ISO as amended above (IntervalStyle not sent). Ours is skipped when `options` or PGDATESTYLE chooses a style, and kept for one that sets only the order. `Rows` carries the reported styles, and a typed text date or interval read under another is `PgError::Value` **(dep.: libpq sets neither; pgjdbc and sqlx send DateStyle)** | unit: the startup text, each case the server judged, and ParameterStatus mid-query; integration: `kp_style`, `SET DateStyle='SQL, DMY'`, and ISO again after `resetSession` |
 | 3 | README.md:12; `.github/workflows/ci.yml` | Make the macOS claim true. `tools/pg-native.sh` is generalised to macOS: Homebrew's `postgresql@14`–`@18`, an `EXE` suffix, and `win()` a no-op. A CI job, `integration-macos`, runs on macos-14. The README says 19 beta is tested on Linux only | CI green; `tools/pg.sh smoke` |
 | 4 | `src/decode.kama:36`; `src/types/datetime.kama` | A binary timestamptz read as a string is formatted in the session's TimeZone when that needs no rules (UTC and its aliases, a fixed offset). Under a named zone it prints UTC, documented, until KPG-47 | integration: binary-as-string equals `simpleQuery`'s text for each TimeZone form |
 | 5 | `src/decode.kama` (the json cells) | A `Cell::Json`. `readString` gives the text, and any other read hands off to std's `JsonDeserializer`. So `JsonValue` gets the document, and a `@generate` struct reads from a json column | unit `typed_test`: text and binary, into `JsonValue`, a struct, an array and a string, and an error; `types_test` |
-| 6 | `src/conninfo/conninfo.kama` (`set`); `Config.resolve` | An unknown keyword is refused: `invalid connection option "%s"`, confirmed against libpq by `tools/gen-libpq-test-cases.sh`. The rule's text (`src/postgres.kama`, AGENTS.postgres.md) names libpq's own exceptions | unit `config_test` |
-| 7 | `src/config.kama` (`replication`) | Refuse only the server's true values and `database`, and pass the rest on as libpq does | unit; the container's libpq asked about `false`, `0` and `maybe` |
+| 6 | `src/conninfo/conninfo.kama` (`set`); `Config.resolve` | **Done in S1.** An unknown keyword is refused: `invalid connection option "%s"`, confirmed against libpq by `tools/gen-libpq-test-cases.sh`. The rule's text (`src/postgres.kama`, AGENTS.postgres.md) names libpq's own exceptions | unit `config_test` |
+| 7 | `src/config.kama` (`replication`) | **Done in S1.** Refuse only the server's true values and `database`, and pass the rest on as libpq does | unit; the container's libpq asked about `false`, `0` and `maybe` |
 | 8 | `src/connection.kama` (0A000's handling) | A 26000 that names an `sc…` statement evicts it, and the query is tried again once when the session is idle. A `DEALLOCATE ALL` or `DISCARD ALL` tag clears the cache | unit `cache_test`, in and out of a block; integration `DEALLOCATE sc0` |
-| 9 | `src/connection.kama` (the startup check, moved to `nextMessage`) | A client_encoding other than UTF8 ends the session at its ParameterStatus, in the startup check's words, not at the first non-ASCII value | unit |
+| 9 | `src/connection.kama` (the startup check, moved to `nextMessage`) | **Done in S1.** A client_encoding other than UTF8 ends the session at its ParameterStatus, in the startup check's words, not at the first non-ASCII value | unit |
 | 10 | `src/pool/pool.kama` (`join`) | `Pool.join` returns a `Result`, with `PgError::Usage` on a second join, instead of panicking. The signature changes | unit `pool_test` |
 | 11 | `src/pool/pool.kama` (acquire's connect) | acquireTimeout bounds acquire's own connect, through a deadline on `Config` (a `friend` setter) honoured across hosts. Past it, `PoolTimeout` | unit: a `Stall` script |
 | 12 | `src/transport.kama` (`socketPathMax`) | 107 on Linux and Windows, 103 elsewhere | unit; mutation |
@@ -472,8 +483,8 @@ departure from upstream libpq or a reference, with its evidence.
 **Steps:**
 - **S0, done: the triage recorded** (2026-10-25). This section; items 1 and 16; KPG-47 (std::time has no time zones)
   and KPG-48 (no API reference generator). No behaviour changed.
-- **S1: configuration and session.** Items 2, 6, 7 and 9 (`src/config.kama`, `src/connection.kama`, `src/rows.kama`,
-  `src/decode.kama`, `tools/gen-libpq-test-cases.sh`).
+- **S1, done (2026-10-26): configuration and session.** Items 2, 6, 7 and 9 (`src/config.kama`, `src/connection.kama`,
+  `src/rows.kama`, `src/decode.kama`, `tools/gen-libpq-test-cases.sh`). Its record is "S1, done" below.
 - **S2: the cache, the pool and the transport.** Items 8, 11 and 12. **Then 0.4.1**. No signature changes, but the
   CHANGELOG says that a misspelled keyword set in code is now refused, and that DateStyle is now set.
 - **S3: macOS integration in CI.** Item 3 (`tools/pg-native.sh`, `tools/pg.sh`, `tools/test-integration.sh`, the
@@ -525,6 +536,37 @@ departure from upstream libpq or a reference, with its evidence.
 Each performance step lowers its line in `budgets.json` and adds a correctness test. Its mutation undoes the gain, and
 must trip that test or the budget. Further gaps are filed when a step meets them, as the KAMA_GAPS rule says: CPU time,
 a string from bytes already validated, the double `epoll_ctl`, and std's types reading only from text.
+
+**S1, done (2026-10-26).** What was built, where it went beyond the starting notes below, and why:
+- **DateStyle** (item 2, amended in "Decided in the triage"): `DateStyle=ISO` goes last in the StartupMessage.
+  - The caller's own choice is read as the server reads it: `options` split by a port of `pg_split_opts`, walked as
+    `process_postgres_switches`' getopt walks it (its optstring, bundled flags, an argument attached or in the next
+    word, `--` ending it), and `ParseLongOption`'s name. PGDATESTYLE counts when libpq sends it.
+  - A value that sets only the order (DMY, European, DEFAULT) keeps ours: check_datestyle keeps the current order when
+    it is given a style alone, so `-c datestyle=DMY` plus ours shows `ISO, DMY`. This refines "unless the caller sets
+    one" and was found by asking the server.
+  - The server judged every case (`tools/gen-libpq-test-cases.sh`, the DateStyle table): libpq connects twice with the
+    case behind a sentinel style, Postgres then German, and a case chose a style when both runs show the same one.
+  - The check: `Connection.setParameter` keeps the reported styles, `Rows` is stamped with them, and
+    `decode.kama`'s `styleProblem` makes a text date, timestamp, timestamptz or interval under another style a
+    `Cell::Opaque`. `failWith` now reports an Opaque cell's reason, which also improves the message for a
+    two-dimensional array read into a typed value. time and timetz are not affected: `EncodeTimeOnly` ignores
+    DateStyle but for XSD.
+  - Since PostgreSQL 14, a changed setting is reported just before ReadyForQuery (`ReportChangedGUCOptions`), after
+    the rows of the statements that follow it, so `collect` stamps every result at the end with the style at either
+    end of the query. A stamp never refuses a value that parses.
+  - The integration server has `kp_style` (German, sql_standard), where this client shows `ISO, MDY`.
+- **Unknown keywords** (item 6): `Config.resolve` checks every key of the `ConnInfo` first; the settings table has
+  libpq's verdict on `not_a_keyword=1`, and the unit test sets the same keyword with `ConnInfo.set`.
+- **replication** (item 7): `parse_bool_with_len` ported. The server judged 25 values (the replication table): a
+  walsender (the pg_hba refusal, or "permission denied to start WAL sender" for `database`), a normal session, or its
+  FATAL. This client refuses exactly the walsenders, and the integration test replays the rest against libpq's whole
+  message.
+- **client_encoding** (item 9): checked in `nextMessage`; the check at startup's ReadyForQuery is gone.
+- **Found by a mutation that survived (M15), and fixed:** `column::<DynamicArray<T>>` of a column that is not an array
+  read as an empty array. std's collections return `Ok` when the reader refuses their `beginArray` (KPG-49, filed), and
+  `column` and `rowAs` did not check the reader's sticky error. They do now (`unlessFailed`).
+- Mutations in `tools/mutations/p10-s1.json`: 16 unit, 3 integration.
 
 **S1: where to start.** Read on 2026-10-25 at `c58353a`, against the pinned REL_18 sources (`c45ba888`).
 - **The gate on the Mac:** `KAMA=../cstar/out/Darwin-arm64/kama tools/test.sh`, and the same `KAMA` for

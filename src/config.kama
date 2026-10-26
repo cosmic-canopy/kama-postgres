@@ -19,7 +19,10 @@ export { Config, Environment, Host, HostKind, SslMode, SslCertMode, ChannelBindi
 //   4. defaults that depend on others: the user is the local account, the database is the user, the password
 //      comes from the password file for each host (pqConnectOptions2);
 //   5. every value checked, with libpq's messages (pqConnectOptions2, pqParseIntParam).
-// A setting this client cannot honour yet is refused here, never ignored.
+// A setting this client cannot honour yet is refused here, never ignored, and so is a keyword libpq does not know.
+// The exceptions are libpq's own, keywords a libpq built as this client is accepts and does not read:
+// sslcompression (obsolete); krbsrvname, gsslib and gssdelegation (GSSAPI, phase 13); and the oauth_* settings
+// (phase 11).
 
 // ---- the environment ---------------------------------------------------------------------------------------
 
@@ -528,6 +531,15 @@ type resource Config implements Sendable, Copyable<This>(bare: give) {
     public unsafe ctor Result<Config, PgError> resolve(ConnInfo info, const ref Environment environment) {
         Config c = Config.blank();
         DynamicArray<Keyword> known = libpqKeywords();
+        // conninfo_array_parse: a keyword libpq does not know is refused, in its words, whether a string gave it
+        // (parseConnInfo refuses it there already) or it was set on the ConnInfo.
+        isize k = 0;
+        while (k < info.count()) {
+            if (c.indexOf(keyword: info.keyAt(i: k)) < 0) {
+                return Result::Err(error: PgError::Config(detail: "invalid connection option \"".concat(other: info.keyAt(i: k)).concat(other: "\"")));
+            }
+            k = k + 1;
+        }
         isize i = 0;
         while (i < known.length()) {
             Optional<string> v = info.get(keyword: known[i].name());
@@ -860,7 +872,10 @@ type resource Config implements Sendable, Copyable<This>(bare: give) {
         Result<Unit, ConnInfoError> versions = this.protocolRange();
         match (give versions) { case Ok(value: u): { } case Err(error: e): { return Result::Err(error: give e); } };
 
-        if (this.text(keyword: "replication").length() > 0) {
+        // libpq sends replication as given. The server makes a walsender of `database` and of parse_bool's true
+        // values, which this client refuses; it takes the false values as a normal session, and refuses anything
+        // else in its own words. Those are sent.
+        if (asksForReplication(value: this.text(keyword: "replication"))) {
             return Result::Err(error: fail(detail: "replication connections are not supported by this client"));
         }
 
@@ -1082,12 +1097,25 @@ type resource Config implements Sendable, Copyable<This>(bare: give) {
 
     // build_startup_packet's parameters, in its order. client_encoding is always UTF8: every text this client
     // reads is validated as UTF-8, so `auto` and any spelling of UTF8 send UTF8, and another encoding is refused.
+    //
+    // Then DateStyle=ISO, which libpq does not send (pgjdbc and sqlx do), so the text of a date is ISO's whatever the
+    // server, the role or the database would print. It is left out when the caller chose a style, in PGDATESTYLE or
+    // in a switch of `options`; one that sets only the order (DMY, European) keeps it, since ISO alone sets how dates
+    // print and not the order a literal such as 01/02/2026 is read in. IntervalStyle is not sent: PgBouncer before
+    // 1.20 refuses a startup parameter it does not track, and its default is postgres already. A typed read checks
+    // both styles instead (postgres::Connection's setParameter).
     fn Result<Unit, ConnInfoError> buildStartup(const ref Environment vars) {
         this.params = DynamicArray.empty();
         this.paramValues = DynamicArray.empty();
         this.startupParameter(name: "user", value: this.user());
         this.startupParameter(name: "database", value: this.dbname());
-        this.startupParameter(name: "options", value: this.text(keyword: "options"));
+        this.startupParameter(name: "replication", value: this.text(keyword: "replication"));
+        string options = this.text(keyword: "options");
+        bool styled = false;
+        DynamicArray<string> given = switchValues(options: options, setting: "datestyle");
+        isize g = 0;
+        while (g < given.length()) { if (namesDateStyle(value: given[g])) { styled = true; } g = g + 1; }
+        this.startupParameter(name: "options", value: give options);
         string app = this.text(keyword: "application_name");
         if (app.length() == 0) { app = this.text(keyword: "fallback_application_name"); }
         this.startupParameter(name: "application_name", value: give app);
@@ -1101,11 +1129,17 @@ type resource Config implements Sendable, Copyable<This>(bare: give) {
         while (i < settings.length()) {
             Optional<string> v = vars.get(name: settings[i].environment());
             match (give v) {
-                case Some(value: x): { if (!x.toLower().equals(other: "default")) { this.startupParameter(name: settings[i].parameter(), value: copy x); } }
+                case Some(value: x): {
+                    if (!x.toLower().equals(other: "default") && x.length() > 0) {
+                        if (settings[i].parameter().equals(other: "datestyle") && namesDateStyle(value: x)) { styled = true; }
+                        this.startupParameter(name: settings[i].parameter(), value: copy x);
+                    }
+                }
                 case None: { }
             };
             i = i + 1;
         }
+        if (!styled) { this.startupParameter(name: "DateStyle", value: "ISO"); }
         return Result::Ok(value: Unit::Unit);
     }
 
@@ -1234,6 +1268,140 @@ fn bool tlsRangeValid(const ref string min, const ref string max) {
 fn bool isUtf8Name(const ref string name) {
     string folded = name.toLower().replace(old: "-", with: "").replace(old: "_", with: "");
     return folded.equals(other: "utf8") || folded.equals(other: "unicode");
+}
+
+// Whether the server would make a walsender of this `replication` value (ProcessStartupPacket, backend_startup.c at
+// c45ba888): `database`, exactly, or a true value of parse_bool. "" is not sent at all.
+fn bool asksForReplication(const ref string value) {
+    if (value.equals(other: "database")) { return true; }
+    Optional<bool> b = parseBool(value: value);
+    return match (b) { case Some(value: v): v; case None: false; };
+}
+
+// parse_bool_with_len (bool.c at c45ba888): a case-insensitive prefix of true, false, yes or no; on or off, of at
+// least two characters ("o" is not unique enough); 1 or 0 alone. Nothing is trimmed. None for anything else.
+fn Optional<bool> parseBool(const ref string value) {
+    string v = value.toLower();
+    if (v.length() == 0) { return Optional::None; }
+    if (prefixOf(value: v, word: "true", least: 1) || prefixOf(value: v, word: "yes", least: 1)
+        || prefixOf(value: v, word: "on", least: 2) || v.equals(other: "1")) { return Optional::Some(value: true); }
+    if (prefixOf(value: v, word: "false", least: 1) || prefixOf(value: v, word: "no", least: 1)
+        || prefixOf(value: v, word: "off", least: 2) || v.equals(other: "0")) { return Optional::Some(value: false); }
+    return Optional::None;
+}
+
+// `value` is the first `value.length()` bytes of `word`, and at least `least` of them.
+fn bool prefixOf(const ref string value, const ref string word, isize least) {
+    return value.length() >= least && value.length() <= word.length() && word.startsWith(prefix: value);
+}
+
+// The values `options` gives the run-time parameter `setting` (in lower case), in order, read as the server reads it
+// (process_startup_options, postinit.c at c45ba888): split as pg_split_opts splits it, then walked as
+// process_postgres_switches' getopt walks it (postgres.c), where `-c name=value` and `--name=value` set a parameter.
+// A string the server would refuse (a stray word, a switch it does not know) fails the connection there, so what
+// this answers for one does not matter.
+fn DynamicArray<string> switchValues(const ref string options, const ref string setting) {
+    DynamicArray<string> values = DynamicArray.empty();
+    DynamicArray<DynamicArray<uint8>> words = splitOptions(text: options);
+    // process_postgres_switches' optstring: each letter followed by ':' takes an argument.
+    string optstring = "B:bC:c:D:d:EeFf:h:ijk:lN:nOPp:r:S:sTt:v:W:-:";
+    isize i = 0;
+    bool ended = false;
+    while (i < words.length() && !ended) {
+        // "--" ends the switches; anything after it is a stray word.
+        if (words[i].length() == 2 && words[i][0] == 45ui8 && words[i][1] == 45ui8) { ended = true; }
+        else if (words[i].length() >= 2 && words[i][0] == 45ui8) {
+            isize j = 1;
+            bool rest = false;   // the switch at j took the rest of the word, or the next word, as its argument
+            while (j < words[i].length() && !rest) {
+                uint8 flag = words[i][j];
+                if (takesArgument(optstring: optstring, flag: flag)) {
+                    rest = true;
+                    bool named = flag == 99ui8 || flag == 45ui8;   // 'c', '-'
+                    if (j + 1 < words[i].length()) {
+                        if (named) { addValue(values: ref values, arg: words[i].view(), from: j + 1, setting: setting); }
+                    } else if (i + 1 < words.length()) {
+                        i = i + 1;
+                        if (named) { addValue(values: ref values, arg: words[i].view(), from: 0, setting: setting); }
+                    }
+                }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    return values;
+}
+
+// ParseLongOption (guc.c at c45ba888) on arg[from..]: when it names `setting`, the value after its '='. The name is
+// what precedes the '=', each '-' read as '_', and compares as a GUC name does, ASCII case folded.
+fn void addValue(ref DynamicArray<string> values, ConstView<uint8> arg, isize from, const ref string setting) {
+    isize i = from;
+    isize k = 0;
+    while (i < arg.length() && arg[i] != 61ui8) {
+        uint8 c = arg[i];
+        if (c == 45ui8) { c = 95ui8; }
+        if (c >= 65ui8 && c <= 90ui8) { c = c + 32ui8; }
+        if (k >= setting.length() || c != setting[k]) { return; }
+        i = i + 1;
+        k = k + 1;
+    }
+    if (i >= arg.length() || k != setting.length()) { return; }
+    // The bytes of a string with backslashes taken out, cut at an ASCII '=': still UTF-8.
+    Result<string, Utf8Error> v = utf8Decode(bytes: arg.slice(from: i + 1, count: arg.length() - i - 1));
+    match (give v) { case Ok(value: x): { values.add(item: give x); } case Err(error: e): { } };
+}
+
+// Whether a DateStyle value chooses how dates print, as check_datestyle (variable.c at c45ba888) reads its words: ISO,
+// SQL, POSTGRES (a prefix) or GERMAN, unquoted or in double quotes. DMY, YMD, MDY and their spellings set only the
+// order, and DEFAULT takes the style already in force, so neither chooses one.
+fn bool namesDateStyle(const ref string value) {
+    isize start = 0;
+    while (start <= value.length()) {
+        isize end = start;
+        while (end < value.length() && value[end] != 44ui8) { end = end + 1; }   // ','
+        string w = value.substring(start: start, end: end).trim();
+        if (w.length() >= 2 && w.startsWith(prefix: "\"") && w.endsWith(suffix: "\"")) { w = w.substring(start: 1, end: w.length() - 1); }
+        string l = w.toLower();
+        if (l.equals(other: "iso") || l.equals(other: "sql") || l.startsWith(prefix: "postgres") || l.equals(other: "german")) { return true; }
+        start = end + 1;
+    }
+    return false;
+}
+
+// Whether `flag` is a letter of `optstring` followed by ':'.
+fn bool takesArgument(const ref string optstring, uint8 flag) {
+    isize i = 0;
+    while (i < optstring.length()) {
+        if (optstring[i] == flag && flag != 58ui8) { return i + 1 < optstring.length() && optstring[i + 1] == 58ui8; }
+        i = i + 1;
+    }
+    return false;
+}
+
+// pg_split_opts (postinit.c at c45ba888): words separated by white space, a backslash taking the next byte as it is.
+fn DynamicArray<DynamicArray<uint8>> splitOptions(const ref string text) {
+    DynamicArray<DynamicArray<uint8>> words = DynamicArray.empty();
+    isize i = 0;
+    isize n = text.length();
+    while (i < n) {
+        while (i < n && isSpace(c: text[i])) { i = i + 1; }
+        if (i < n) {
+            DynamicArray<uint8> word = DynamicArray.empty();
+            bool escaped = false;
+            bool ended = false;
+            while (i < n && !ended) {
+                uint8 b = text[i];
+                if (isSpace(c: b) && !escaped) { ended = true; }
+                else {
+                    if (!escaped && b == 92ui8) { escaped = true; } else { escaped = false; word.add(item: b); }
+                    i = i + 1;
+                }
+            }
+            words.add(item: give word);
+        }
+    }
+    return words;
 }
 
 // A scram_*_key: base64 of exactly 32 bytes, the SHA-256 key length (SCRAM_MAX_KEY_LEN).

@@ -1,0 +1,154 @@
+[
+  {
+    "id": "M1",
+    "suite": "unit",
+    "file": "src/config.kama",
+    "old": "if (!styled) { this.startupParameter(name: \"DateStyle\", value: \"ISO\"); }",
+    "new": "if (!styled && styled) { this.startupParameter(name: \"DateStyle\", value: \"ISO\"); }",
+    "expect": "datestyle: options \"-c search_path=x\""
+  },
+  {
+    "id": "M2",
+    "suite": "unit",
+    "file": "src/config.kama",
+    "old": "if (named) { addValue(values: ref values, arg: words[i].view(), from: j + 1, setting: setting); }",
+    "new": "if (named && j < 0) { addValue(values: ref values, arg: words[i].view(), from: j + 1, setting: setting); }",
+    "expect": "datestyle: options \"-cDateStyle=SQL\""
+  },
+  {
+    "id": "M3",
+    "suite": "unit",
+    "file": "src/config.kama",
+    "old": "i = i + 1;\n                        if (named) { addValue(values: ref values, arg: words[i].view(), from: 0, setting: setting); }",
+    "new": "if (named) { addValue(values: ref values, arg: words[i].view(), from: 0, setting: setting); }",
+    "expect": "datestyle: options \"-c datestyle=SQL\""
+  },
+  {
+    "id": "M4",
+    "suite": "unit",
+    "file": "src/config.kama",
+    "old": "if (l.equals(other: \"iso\") || l.equals(other: \"sql\") || l.startsWith(prefix: \"postgres\") || l.equals(other: \"german\")) { return true; }",
+    "new": "if (l.length() > 0) { return true; }",
+    "expect": "datestyle: options \"-c datestyle=DMY\""
+  },
+  {
+    "id": "M5",
+    "suite": "unit",
+    "file": "src/config.kama",
+    "old": "if (settings[i].parameter().equals(other: \"datestyle\") && namesDateStyle(value: x)) { styled = true; }",
+    "new": "if (settings[i].parameter().equals(other: \"datestyle\") && namesDateStyle(value: x)) { styled = styled; }",
+    "expect": "datestyle: options \"\", PGDATESTYLE SQL"
+  },
+  {
+    "id": "M6",
+    "suite": "unit",
+    "file": "src/connection.kama",
+    "old": "if (name.equals(other: \"DateStyle\")) { this.dateStyle = \"\"; if (!isIsoStyle(style: value)) { this.dateStyle = copy value; } }",
+    "new": "if (name.equals(other: \"DateStyle\")) { this.dateStyle = \"\"; }",
+    "expect": "datestyle: a date in German style"
+  },
+  {
+    "id": "M7",
+    "suite": "unit",
+    "file": "src/connection.kama",
+    "old": "string dates = eitherStyle(before: datesBefore, after: this.dateStyle);",
+    "new": "string dates = eitherStyle(before: datesBefore, after: datesBefore);",
+    "expect": "datestyle: a date in German style, reported after its rows"
+  },
+  {
+    "id": "M8",
+    "suite": "unit",
+    "file": "src/decode.kama",
+    "old": "if (oid == INTERVAL && intervals.length() > 0) {",
+    "new": "if (oid == INTERVAL && intervals.length() < 0) {",
+    "expect": "intervalstyle: an interval in sql_standard fails naming IntervalStyle"
+  },
+  {
+    "id": "M9",
+    "suite": "unit",
+    "file": "src/decode.kama",
+    "old": "string detail = match (this.cells[this.at()]) { case Opaque(text: t, why: y): copy y; case _: \"\"; };",
+    "new": "string detail = \"\";",
+    "expect": "datestyle: a date in German style"
+  },
+  {
+    "id": "M10",
+    "suite": "unit",
+    "file": "src/connection.kama",
+    "old": "if (!name.equals(other: \"client_encoding\") || value.equals(other: \"UTF8\")) { return Optional::None; }",
+    "new": "if (name.length() >= 0) { return Optional::None; }",
+    "expect": "parameters: a SET client_encoding to LATIN1"
+  },
+  {
+    "id": "M11",
+    "suite": "unit",
+    "file": "src/config.kama",
+    "old": "|| prefixOf(value: v, word: \"on\", least: 2)",
+    "new": "|| prefixOf(value: v, word: \"on\", least: 1)",
+    "expect": "replication: \"o\""
+  },
+  {
+    "id": "M12",
+    "suite": "unit",
+    "file": "src/config.kama",
+    "old": "return match (b) { case Some(value: v): v; case None: false; };",
+    "new": "return match (b) { case Some(value: v): false; case None: false; };",
+    "expect": "replication: \"true\""
+  },
+  {
+    "id": "M13",
+    "suite": "unit",
+    "file": "src/config.kama",
+    "old": "if (c.indexOf(keyword: info.keyAt(i: k)) < 0) {",
+    "new": "if (c.indexOf(keyword: info.keyAt(i: k)) < -1) {",
+    "expect": "settings: a keyword libpq does not know, set on a ConnInfo"
+  },
+  {
+    "id": "M14",
+    "suite": "unit",
+    "file": "src/config.kama",
+    "old": "this.startupParameter(name: \"replication\", value: this.text(keyword: \"replication\"));",
+    "new": "this.startupParameter(name: \"replication\", value: \"\");",
+    "expect": "replication: \"false\" is sent after database"
+  },
+  {
+    "id": "M15",
+    "suite": "unit",
+    "file": "src/connection.kama",
+    "old": "return first.trim().toLower().equals(other: \"iso\");",
+    "new": "return first.trim().equals(other: \"iso\");",
+    "expect": "datestyle: back in ISO"
+  },
+  {
+    "id": "M16",
+    "suite": "unit",
+    "file": "src/decode.kama",
+    "old": "    if (r.failed()) {\n        T dropped = give value;",
+    "new": "    if (r.failed() && index < -5) {\n        T dropped = give value;",
+    "expect": "typed: an int4 is not an array"
+  },
+  {
+    "id": "I1",
+    "suite": "integration",
+    "file": "src/config.kama",
+    "old": "if (!styled) { this.startupParameter(name: \"DateStyle\", value: \"ISO\"); }",
+    "new": "if (!styled && styled) { this.startupParameter(name: \"DateStyle\", value: \"ISO\"); }",
+    "expect": "kp_style: DateStyle=ISO outranks"
+  },
+  {
+    "id": "I2",
+    "suite": "integration",
+    "file": "src/connection.kama",
+    "old": "if (!name.equals(other: \"client_encoding\") || value.equals(other: \"UTF8\")) { return Optional::None; }",
+    "new": "if (name.length() >= 0) { return Optional::None; }",
+    "expect": "client_encoding: SET to LATIN1 ends the session"
+  },
+  {
+    "id": "I3",
+    "suite": "integration",
+    "file": "src/config.kama",
+    "old": "if (asksForReplication(value: this.text(keyword: \"replication\"))) {",
+    "new": "if (this.text(keyword: \"replication\").length() > 0) {",
+    "expect": "replication: \"false\""
+  }
+]

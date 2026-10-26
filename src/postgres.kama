@@ -18,5 +18,7 @@
 //     like an index out of range on a collection.
 //   - Blocking calls over a non-blocking socket, each step bounded by a deadline (libpq's design). A connection
 //     belongs to one isolate at a time and moves between them.
-//   - Every libpq setting is honoured, or refused with a clear error; none is silently ignored. Messages are
-//     libpq's, word for word, wherever libpq has one.
+//   - Every libpq setting is honoured, or refused with a clear error; none is silently ignored, and a keyword libpq
+//     does not know is refused. The exceptions are libpq's own: sslcompression, krbsrvname, gsslib, gssdelegation and
+//     oauth_*, which a libpq built as this client is accepts and does not read. Messages are libpq's, word for
+//     word, wherever libpq has one.

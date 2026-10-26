@@ -142,6 +142,11 @@ case "$cmd" in
             startPrimary
             echo "pg.sh: PostgreSQL $VERSION started again on 127.0.0.1:$PORT"
         fi
+        # A server from before the kp_style database (10-roles.sql) is made again.
+        if ! superpsql "$PORT" -d postgres -A -t -c "select datname from pg_database where datname = 'kp_style'" 2>/dev/null | grep -q kp_style; then
+            echo "pg.sh: PostgreSQL $VERSION predates the kp_style database; making it again"
+            stopServer "$SDATA"; stopServer "$DATA"; initPrimary
+        fi
         startStandby
         echo "pg.sh: its standby ready on 127.0.0.1:$STANDBY_PORT"
         write_env

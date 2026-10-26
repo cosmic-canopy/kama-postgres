@@ -340,6 +340,13 @@ unsafe fn int32 ruleTests() {
     string dm = match (digits) { case Ok(value: v): "read"; case Err(error: e): e.message(); };
     f = f + check(ok: dm.equals(other: "column 0 (\"v\", text) cannot be read as int32"), what: "typed: text of digits is still text: ".concat(other: dm));
 
+    // A column that is not an array, read as one, is refused. std's DynamicArray returns Ok and empty when the reader
+    // refuses its beginArray (KPG-49), so the reader's own failure is checked.
+    Rows scalar = single(type: "int4", format: FORMAT_TEXT, value: "7".bytes());
+    Result<DynamicArray<int32>, PgError> notArray = column::<DynamicArray<int32>>(rows: scalar, row: 0, index: 0);
+    string nam = match (notArray) { case Ok(value: v): { isize n = v.length(); := "read, ${n} elements"; } case Err(error: e): e.message(); };
+    f = f + check(ok: nam.equals(other: "column 0 (\"v\", int4) cannot be read as an array"), what: "typed: an int4 is not an array: ".concat(other: nam));
+
     // NULL.
     Shape ns = Shape.make();
     string colName = "maybe";

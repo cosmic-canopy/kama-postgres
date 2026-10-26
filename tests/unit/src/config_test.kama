@@ -16,7 +16,9 @@ import { std::io::IoError, std::fs::writeText, std::fs::setPermissions, std::fs:
          postgres_unit_tests::pgpassFound, postgres_unit_tests::serviceFiles, postgres_unit_tests::serviceNames,
          postgres_unit_tests::serviceConnected, postgres_unit_tests::serviceResults,
          postgres_unit_tests::settingStages, postgres_unit_tests::settingStrings, postgres_unit_tests::settingAccepted,
-         postgres_unit_tests::settingErrors };
+         postgres_unit_tests::settingErrors, postgres_unit_tests::replicationValues, postgres_unit_tests::replicationMessages,
+         postgres_unit_tests::datestyleOptions, postgres_unit_tests::datestyleEnvironments,
+         postgres_unit_tests::datestyleVerdicts };
 export { configTests, testEnvironment, resolveWith };
 
 // An environment with nothing set but the local user.
@@ -164,6 +166,68 @@ fn int32 settingTests() {
             string got = errorOf(r: r);
             string want = withoutAttempt(message: errors[i]);
             f = f + check(ok: got.equals(other: want), what: "settings: \"".concat(other: settings[i]).concat(other: "\": want \"").concat(other: want).concat(other: "\", got \"").concat(other: got).concat(other: "\""));
+            // A keyword set on a ConnInfo, as PQconnectdbParams is given one, is refused as the string's is.
+            if (settings[i].equals(other: "not_a_keyword=1")) {
+                ConnInfo info = ConnInfo.empty();
+                info.set(keyword: "host", value: "127.0.0.1");
+                info.set(keyword: "not_a_keyword", value: "1");
+                Result<Config, PgError> set = Config.resolve(info: give info, environment: env);
+                string setGot = errorOf(r: set);
+                f = f + check(ok: setGot.equals(other: want), what: "settings: a keyword libpq does not know, set on a ConnInfo: want \"".concat(other: want).concat(other: "\", got \"").concat(other: setGot).concat(other: "\""));
+            }
+        }
+        i = i + 1;
+    }
+    return f;
+}
+
+// replication: the server's verdict on each value (tools/gen-libpq-test-cases.sh). A value it takes as a walsender is
+// refused here, and every other one is sent as given, after database, as libpq sends it.
+fn int32 replicationTests() {
+    int32 f = 0;
+    DynamicArray<string> values = replicationValues();
+    DynamicArray<string> messages = replicationMessages();
+    isize i = 0;
+    while (i < values.length()) {
+        bool walsender = messages[i].contains(substring: "replication connection") || messages[i].contains(substring: "WAL sender");
+        Result<Config, PgError> r = resolveWith(text: "host=h user=u dbname=d replication=".concat(other: values[i]), env: testEnvironment());
+        if (walsender) {
+            string got = errorOf(r: r);
+            f = f + check(ok: got.equals(other: "replication connections are not supported by this client"), what: "replication: \"".concat(other: values[i]).concat(other: "\" is refused, as the server would start a walsender: ").concat(other: got));
+        } else {
+            string got = match (r) { case Ok(value: c): startupText(c: c); case Err(error: e): e.message(); };
+            string want = "user=u;database=d;replication=".concat(other: values[i]).concat(other: ";");
+            f = f + check(ok: got.startsWith(prefix: want), what: "replication: \"".concat(other: values[i]).concat(other: "\" is sent after database (got ").concat(other: got).concat(other: ")"));
+        }
+        i = i + 1;
+    }
+    Result<Config, PgError> none = resolveWith(text: "host=h user=u dbname=d", env: testEnvironment());
+    string plain = match (none) { case Ok(value: c): startupText(c: c); case Err(error: e): e.message(); };
+    f = f + check(ok: !plain.contains(substring: "replication"), what: "replication: not sent when it is not set (".concat(other: plain).concat(other: ")"));
+    return f;
+}
+
+// DateStyle=ISO: sent unless options or PGDATESTYLE choose how dates print, which the server judged for each case
+// (tools/gen-libpq-test-cases.sh). A setting of the order alone keeps it.
+fn int32 datestyleTests() {
+    int32 f = 0;
+    DynamicArray<string> options = datestyleOptions();
+    DynamicArray<string> environments = datestyleEnvironments();
+    DynamicArray<string> verdicts = datestyleVerdicts();
+    isize i = 0;
+    while (i < options.length()) {
+        if (!verdicts[i].equals(other: "fail")) {
+            ConnInfo info = ConnInfo.empty();
+            info.set(keyword: "host", value: "h");
+            if (options[i].length() > 0) { info.set(keyword: "options", value: copy options[i]); }
+            Environment env = testEnvironment();
+            if (!environments[i].equals(other: "-")) { env.set(name: "PGDATESTYLE", value: copy environments[i]); }
+            Result<Config, PgError> r = Config.resolve(info: give info, environment: env);
+            string got = match (r) { case Ok(value: c): startupText(c: c); case Err(error: e): e.message(); };
+            bool sent = got.endsWith(suffix: "DateStyle=ISO;");
+            bool want = verdicts[i].equals(other: "order");
+            string what = "datestyle: options \"".concat(other: options[i]).concat(other: "\", PGDATESTYLE ").concat(other: environments[i]).concat(other: " (").concat(other: verdicts[i]);
+            f = f + check(ok: sent == want, what: what.concat(other: "): DateStyle=ISO sent only when they choose no style (got ").concat(other: got).concat(other: ")"));
         }
         i = i + 1;
     }
@@ -243,8 +307,8 @@ fn int32 environmentTests() {
             string db = c.dbname();
             f = f + check(ok: user.equals(other: "tester") && db.equals(other: "envdb"), what: "config: the local user, and PGDATABASE");
             string got = startupText(c: c);
-            f = f + check(ok: got.equals(other: "user=tester;database=envdb;options=-c search_path=x;application_name=envapp;client_encoding=UTF8;timezone=UTC;"),
-                          what: "config: the StartupMessage in libpq's order, PGDATESTYLE=default left out (got ".concat(other: got).concat(other: ")"));
+            f = f + check(ok: got.equals(other: "user=tester;database=envdb;options=-c search_path=x;application_name=envapp;client_encoding=UTF8;timezone=UTC;DateStyle=ISO;"),
+                          what: "config: the StartupMessage in libpq's order, PGDATESTYLE=default left out, then DateStyle=ISO (got ".concat(other: got).concat(other: ")"));
         }
         case Err(error: e): { f = f + check(ok: false, what: "config: resolve under an environment"); }
     };
@@ -303,8 +367,8 @@ fn int32 environmentTests() {
     f = f + check(ok: lm.contains(substring: "LATIN1") && lm.contains(substring: "UTF8"), what: "config: a client_encoding other than UTF8 is refused");
     Result<Config, PgError> utf = resolveWith(text: "host=h client_encoding=utf-8", env: testEnvironment());
     f = f + check(ok: resolved(r: utf), what: "config: utf-8 is UTF8");
-    Result<Config, PgError> repl = resolveWith(text: "host=h replication=database", env: testEnvironment());
-    f = f + check(ok: !resolved(r: repl), what: "config: replication is refused");
+    f = f + replicationTests();
+    f = f + datestyleTests();
 
     Result<Config, PgError> multi = resolveWith(text: "host=a,b,c port=1", env: testEnvironment());
     match (multi) {

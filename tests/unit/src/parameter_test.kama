@@ -1,0 +1,189 @@
+// What a ParameterStatus does to a session, over a scripted server (fake_server.kama).
+//   - client_encoding: anything but UTF8 ends the session as it is reported, after a SET as at startup, since every
+//     text this client reads is UTF-8 and the next value may not be.
+//   - DateStyle and IntervalStyle: a result is stamped with the styles the server reported, and a typed read of a
+//     date's, a timestamp's or an interval's text printed in another style fails, naming the style. A read as a string
+//     does not, and neither does a value that parses. The server reports a change just before ReadyForQuery (since
+//     PostgreSQL 14), after the rows of the statements that follow the SET, so the stamp is the style at either end.
+import { std::collections::DynamicArray, std::time::Date, std::time::Timestamp,
+         postgres::Connection, postgres::PgError, postgres::Rows, postgres::column,
+         postgres::types::LocalDateTime, postgres::types::TimeOfDay, postgres::types::Interval,
+         postgres::types::DATE, postgres::types::DATE_ARRAY, postgres::types::TIME, postgres::types::TIMESTAMP,
+         postgres::types::TIMESTAMPTZ, postgres::types::INTERVAL,
+         postgres_unit_tests::check, postgres_unit_tests::over, postgres_unit_tests::welcome,
+         postgres_unit_tests::Step, postgres_unit_tests::Wire };
+export { parameterTests };
+
+fn DynamicArray<Step> steps() { return DynamicArray.empty(); }
+
+// A session over a server that welcomes the client, then answers each query with the next reply.
+unsafe fn Result<Connection, PgError> answering(DynamicArray<Wire> replies) {
+    DynamicArray<Step> s = steps();
+    s.add(item: Step::Send(bytes: welcome()));
+    isize i = 0;
+    while (i < replies.length()) { s.add(item: Step::Send(bytes: replies[i].bytes())); i = i + 1; }
+    return over(script: give s, conninfo: "user=u dbname=d");
+}
+
+fn DynamicArray<string> one(const ref string v) { DynamicArray<string> a = DynamicArray.empty(); a.add(item: copy v); return a; }
+fn DynamicArray<uint32> oidOf(uint32 oid) { DynamicArray<uint32> a = DynamicArray.empty(); a.add(item: oid); return a; }
+
+// A one-column result of type `oid` holding `text`, as the simple protocol sends it.
+fn void result(ref Wire m, const ref string name, uint32 oid, const ref string text) {
+    m.typedColumns(names: one(v: name), oids: oidOf(oid: oid));
+    m.row(values: one(v: text));
+    m.complete(tag: "SELECT 1");
+}
+
+unsafe fn string errorOf(const ref Result<DynamicArray<Rows>, PgError> r) {
+    return match (r) { case Ok(value: v): ""; case Err(error: e): e.message(); };
+}
+
+unsafe fn int32 encodingTests() {
+    int32 f = 0;
+    // A RESET that reports UTF8 again changes nothing.
+    Wire reset = Wire.make();
+    reset.complete(tag: "RESET"); reset.parameter(name: "client_encoding", value: "UTF8"); reset.ready(status: 73ui8);
+    Wire latin = Wire.make();
+    latin.complete(tag: "SET"); latin.parameter(name: "client_encoding", value: "LATIN1"); latin.ready(status: 73ui8);
+    DynamicArray<Wire> replies = DynamicArray.empty();
+    replies.add(item: give reset); replies.add(item: give latin);
+    Result<Connection, PgError> r = answering(replies: give replies);
+    Connection c = match (give r) { case Ok(value: v): give v; case Err(error: e): { return check(ok: false, what: "parameters: connect"); } };
+    Result<DynamicArray<Rows>, PgError> kept = c.simpleQuery(sql: "reset client_encoding");
+    bool fine = match (kept) { case Ok(value: v): true; case Err(error: e): false; };
+    f = f + check(ok: fine && !c.isClosed(), what: "parameters: client_encoding UTF8 reported again keeps the session");
+    Result<DynamicArray<Rows>, PgError> set = c.simpleQuery(sql: "set client_encoding = 'LATIN1'");
+    string m = errorOf(r: set);
+    f = f + check(ok: m.equals(other: "the server's client_encoding is LATIN1; this client requires UTF8") && c.isClosed(),
+                  what: "parameters: a SET client_encoding to LATIN1 ends the session as it is reported: ".concat(other: m));
+    return f;
+}
+
+unsafe fn int32 dateStyleTests() {
+    int32 f = 0;
+    string german = "the session's DateStyle is \"German, DMY\"";
+    // 1. SET and SELECT in one query: the change is reported after the SELECT's rows, before ReadyForQuery.
+    Wire first = Wire.make();
+    first.complete(tag: "SET");
+    result(m: ref first, name: "d", oid: DATE, text: "25.10.2026");
+    first.parameter(name: "DateStyle", value: "German, DMY");
+    first.ready(status: 73ui8);
+    // 2. The style stays German: a timestamp, a timestamptz, a date[] and a time.
+    Wire second = Wire.make();
+    result(m: ref second, name: "t", oid: TIMESTAMP, text: "25.10.2026 14:03:04");
+    result(m: ref second, name: "tz", oid: TIMESTAMPTZ, text: "25.10.2026 14:03:04 UTC");
+    result(m: ref second, name: "ds", oid: DATE_ARRAY, text: "{25.10.2026}");
+    result(m: ref second, name: "clock", oid: TIME, text: "14:03:04");
+    second.ready(status: 73ui8);
+    // 3. Back to ISO in one query with an ISO date: German at the start, so it is stamped German, and it still reads.
+    Wire third = Wire.make();
+    third.complete(tag: "SET");
+    result(m: ref third, name: "d", oid: DATE, text: "2026-10-25");
+    third.parameter(name: "DateStyle", value: "ISO, MDY");
+    third.ready(status: 73ui8);
+    // 4. ISO at both ends.
+    Wire fourth = Wire.make();
+    result(m: ref fourth, name: "d", oid: DATE, text: "2026-10-26");
+    fourth.ready(status: 73ui8);
+    DynamicArray<Wire> replies = DynamicArray.empty();
+    replies.add(item: give first); replies.add(item: give second); replies.add(item: give third); replies.add(item: give fourth);
+    Result<Connection, PgError> r = answering(replies: give replies);
+    Connection c = match (give r) { case Ok(value: v): give v; case Err(error: e): { return check(ok: false, what: "datestyle: connect"); } };
+
+    Result<DynamicArray<Rows>, PgError> q1 = c.simpleQuery(sql: "set DateStyle = German; select d");
+    match (give q1) {
+        case Ok(value: rs): {
+            Result<Date, PgError> d = column::<Date>(rows: rs[1], row: 0, index: 0);
+            string dm = match (d) { case Ok(value: v): "read"; case Err(error: e): e.message(); };
+            f = f + check(ok: dm.equals(other: "column 0 (\"d\", date): the session's DateStyle is \"German, DMY\": a date's text is read as DateStyle ISO prints it (read the column as a string, or SET DateStyle = 'ISO')"),
+                          what: "datestyle: a date in German style, reported after its rows, fails naming DateStyle: ".concat(other: dm));
+            Result<string, PgError> s = column::<string>(rows: rs[1], row: 0, index: 0);
+            bool text = match (s) { case Ok(value: v): v.equals(other: "25.10.2026"); case Err(error: e): false; };
+            f = f + check(ok: text, what: "datestyle: the same date reads as a string");
+        }
+        case Err(error: e): { string m = e.message(); f = f + check(ok: false, what: "datestyle: query 1: ".concat(other: m)); }
+    };
+
+    Result<DynamicArray<Rows>, PgError> q2 = c.simpleQuery(sql: "select t; select tz; select ds; select clock");
+    match (give q2) {
+        case Ok(value: rs): {
+            Result<LocalDateTime, PgError> t = column::<LocalDateTime>(rows: rs[0], row: 0, index: 0);
+            string tm = match (t) { case Ok(value: v): "read"; case Err(error: e): e.message(); };
+            f = f + check(ok: tm.contains(substring: german) && tm.contains(substring: "a timestamp's text"), what: "datestyle: a timestamp fails naming DateStyle: ".concat(other: tm));
+            Result<Timestamp, PgError> tz = column::<Timestamp>(rows: rs[1], row: 0, index: 0);
+            string zm = match (tz) { case Ok(value: v): "read"; case Err(error: e): e.message(); };
+            f = f + check(ok: zm.contains(substring: german) && zm.contains(substring: "a timestamptz's text"), what: "datestyle: a timestamptz fails naming DateStyle: ".concat(other: zm));
+            Result<DynamicArray<Date>, PgError> ds = column::<DynamicArray<Date>>(rows: rs[2], row: 0, index: 0);
+            string am = match (ds) { case Ok(value: v): "read"; case Err(error: e): e.message(); };
+            f = f + check(ok: am.startsWith(prefix: "column 0 (\"ds\", _date) at index 0: ".concat(other: german)), what: "datestyle: a date[] element fails naming DateStyle: ".concat(other: am));
+            Result<TimeOfDay, PgError> clock = column::<TimeOfDay>(rows: rs[3], row: 0, index: 0);
+            bool timed = match (clock) { case Ok(value: v): v.micros() == 50584000000i64; case Err(error: e): false; };
+            f = f + check(ok: timed, what: "datestyle: a time prints the same in every style, and reads");
+        }
+        case Err(error: e): { string m = e.message(); f = f + check(ok: false, what: "datestyle: query 2: ".concat(other: m)); }
+    };
+
+    Result<DynamicArray<Rows>, PgError> q3 = c.simpleQuery(sql: "set DateStyle = ISO; select d");
+    match (give q3) {
+        case Ok(value: rs): {
+            Result<Date, PgError> d = column::<Date>(rows: rs[1], row: 0, index: 0);
+            bool read = match (d) { case Ok(value: v): v.day() == 25ui8; case Err(error: e): false; };
+            f = f + check(ok: read, what: "datestyle: a value that parses reads, whatever the stamp");
+        }
+        case Err(error: e): { string m = e.message(); f = f + check(ok: false, what: "datestyle: query 3: ".concat(other: m)); }
+    };
+
+    Result<DynamicArray<Rows>, PgError> q4 = c.simpleQuery(sql: "select d");
+    match (give q4) {
+        case Ok(value: rs): {
+            Result<DynamicArray<Date>, PgError> wrong = column::<DynamicArray<Date>>(rows: rs[0], row: 0, index: 0);
+            string wm = match (wrong) { case Ok(value: v): "read"; case Err(error: e): e.message(); };
+            f = f + check(ok: wm.equals(other: "column 0 (\"d\", date) cannot be read as an array"), what: "datestyle: back in ISO, no failure names it: ".concat(other: wm));
+        }
+        case Err(error: e): { string m = e.message(); f = f + check(ok: false, what: "datestyle: query 4: ".concat(other: m)); }
+    };
+    return f;
+}
+
+unsafe fn int32 intervalStyleTests() {
+    int32 f = 0;
+    Wire first = Wire.make();
+    first.complete(tag: "SET");
+    first.parameter(name: "IntervalStyle", value: "sql_standard");
+    first.ready(status: 73ui8);
+    Wire second = Wire.make();
+    result(m: ref second, name: "i", oid: INTERVAL, text: "1-2 3 4:05:06");
+    result(m: ref second, name: "j", oid: INTERVAL, text: "4:05:06");
+    second.ready(status: 73ui8);
+    DynamicArray<Wire> replies = DynamicArray.empty();
+    replies.add(item: give first); replies.add(item: give second);
+    Result<Connection, PgError> r = answering(replies: give replies);
+    Connection c = match (give r) { case Ok(value: v): give v; case Err(error: e): { return check(ok: false, what: "intervalstyle: connect"); } };
+    Result<DynamicArray<Rows>, PgError> set = c.simpleQuery(sql: "set IntervalStyle = sql_standard");
+    Result<DynamicArray<Rows>, PgError> q = c.simpleQuery(sql: "select i; select j");
+    match (give q) {
+        case Ok(value: rs): {
+            Result<Interval, PgError> i = column::<Interval>(rows: rs[0], row: 0, index: 0);
+            string im = match (i) { case Ok(value: v): "read"; case Err(error: e): e.message(); };
+            f = f + check(ok: im.equals(other: "column 0 (\"i\", interval): the session's IntervalStyle is \"sql_standard\": an interval's text is read as IntervalStyle postgres prints it (read the column as a string, or SET IntervalStyle = 'postgres')"),
+                          what: "intervalstyle: an interval in sql_standard fails naming IntervalStyle: ".concat(other: im));
+            Result<string, PgError> s = column::<string>(rows: rs[0], row: 0, index: 0);
+            bool text = match (s) { case Ok(value: v): v.equals(other: "1-2 3 4:05:06"); case Err(error: e): false; };
+            f = f + check(ok: text, what: "intervalstyle: the same interval reads as a string");
+            Result<Interval, PgError> j = column::<Interval>(rows: rs[1], row: 0, index: 0);
+            bool same = match (j) { case Ok(value: v): v.micros() == 14706000000i64 && v.days() == 0 && v.months() == 0; case Err(error: e): false; };
+            f = f + check(ok: same, what: "intervalstyle: an interval whose text is the same in both styles reads");
+        }
+        case Err(error: e): { string m = e.message(); f = f + check(ok: false, what: "intervalstyle: query: ".concat(other: m)); }
+    };
+    return f;
+}
+
+unsafe fn int32 parameterTests() {
+    int32 f = 0;
+    f = f + encodingTests();
+    f = f + dateStyleTests();
+    f = f + intervalStyleTests();
+    return f;
+}

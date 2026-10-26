@@ -15,7 +15,9 @@ export { LocalDateTime, TimeOfDay, TimeTz, Interval,
 //   timestamp     LocalDateTime — a wall-clock reading with no zone, PostgreSQL's full range
 //   time          TimeOfDay       timetz  TimeTz       interval  Interval
 //
-// Text is what PostgreSQL prints with DateStyle ISO and IntervalStyle postgres, the defaults this client sets.
+// Text is what PostgreSQL prints with DateStyle ISO, which this client sets at startup unless the caller chose a style,
+// and IntervalStyle postgres, the server's default. A typed read of a value printed in another style fails, naming it
+// (postgres::decode); a time's text is the same in every style.
 
 comptime int64 MICROS_PER_SECOND = 1000000i64;
 comptime int64 MICROS_PER_DAY = 86400000000i64;

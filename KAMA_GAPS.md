@@ -8,7 +8,7 @@ the published package, as it is in `@kama/sodium`.
 
 **Current compiler:** `kama 0.9.734`, the release (`v0.9.734`, from GitHub, checksum verified). KPG-46 was re-run on it,
 the first release with its fix, with the repro as filed, before it moved to FIXED. KPG-47 and KPG-48, both absences,
-were filed against cstar's build `0.9.738+gc39356bf` (2026-10-25). Earlier rounds: `0.9.719` (KPG-42 to
+were filed against cstar's build `0.9.738+gc39356bf` (2026-10-25), and KPG-49 against `0.9.741+g411f982c` (2026-10-26). Earlier rounds: `0.9.719` (KPG-42 to
 KPG-46 filed, on Windows), `0.9.690` (KPG-41 re-run on it and on `v0.9.679`, the first release with its fix),
 `0.9.673` (KPG-39 and KPG-40 verified, KPG-41 filed; still failing on `0.9.675`), `0.9.667` (KPG-33 to KPG-38
 verified, KPG-39 and KPG-40 filed), `0.9.523` (KPG-31 and KPG-32
@@ -24,7 +24,7 @@ changes the right design here, say so and we will follow it.
 zig bundled (`kama-windows-x64-bundled-v0.9.719.tar.gz`, checksum verified) and `../kama` built at the `v0.9.719` tag
 (`2808da06`) with msys2's UCRT64 clang.
 
-**Open now:** KPG-42 and KPG-47 (MED), KPG-43, KPG-44, KPG-45 and KPG-48 (LOW). Every other gap is fixed, except KPG-8, which is closed
+**Open now:** KPG-49 (HIGH), KPG-42 and KPG-47 (MED), KPG-43, KPG-44, KPG-45 and KPG-48 (LOW). Every other gap is fixed, except KPG-8, which is closed
 as a non-goal (see below).
 
 **Priorities:**
@@ -307,6 +307,64 @@ extension points, published beside the README. It is not a reference, and it is 
 
 **Why LOW:** documentation, not a capability. But every package that is published needs it, so it is better solved
 once in kama's tooling.
+
+### KPG-49 · HIGH · A std collection read from a value that is not one is `Ok` and empty — OPEN
+
+Found in phase 10's S1 (2026-10-26), on `0.9.741+g411f982c`, when a mutation survived. A collection's `deserialize`
+in std calls `r.beginArray()` (or `beginObject`), and then loops `while (r.moreElems())`. It never asks
+`r.failed()`. When the reader refuses the begin because the value is not an array, `moreElems()` is false, and the
+collection returns `Ok`, empty. The value was wrong and nothing says so. A derived struct does check: `Point` below
+is refused. The repro, one file:
+
+```kama
+// A collection read from a value of another kind is Ok and empty: the reader failed, and nothing reports it.
+import { core::println, std::collections::DynamicArray, std::collections::Map, std::memory::Owned,
+         std::serialization::text::json::deserializeJsonBuffer };
+
+@generate(Deserializable)
+type value Point { @field Optional<int32> x; }
+
+fn uint8 main() {
+    Result<DynamicArray<int32>, Owned<Error>> a = deserializeJsonBuffer::<DynamicArray<int32>>(src: "5");
+    string ga = match (a) { case Ok(value: v): { isize n = v.length(); := "Ok, ${n} elements"; } case Err(error: e): e.message(); };
+    println(s: "DynamicArray<int32> from 5: ".concat(other: ga));
+    Result<Map<string, int32>, Owned<Error>> m = deserializeJsonBuffer::<Map<string, int32>>(src: "5");
+    string gm = match (m) { case Ok(value: v): { isize n = v.length(); := "Ok, ${n} entries"; } case Err(error: e): e.message(); };
+    println(s: "Map<string, int32> from 5: ".concat(other: gm));
+    Result<Point, Owned<Error>> p = deserializeJsonBuffer::<Point>(src: "5");
+    string gp = match (p) { case Ok(value: v): "Ok"; case Err(error: e): e.message(); };
+    println(s: "Point from 5: ".concat(other: gp));
+    Result<int32, Owned<Error>> s = deserializeJsonBuffer::<int32>(src: "[5]");
+    string gs = match (s) { case Ok(value: v): "Ok, ${v}"; case Err(error: e): e.message(); };
+    println(s: "int32 from [5]: ".concat(other: gs));
+    return 0ui8;
+}
+```
+
+```
+$ kama run gap.kama
+DynamicArray<int32> from 5: Ok, 0 elements
+Map<string, int32> from 5: Ok, 0 entries
+Point from 5: type mismatch
+int32 from [5]: type mismatch
+```
+
+The same loop with no check after its begin is in `deque.kama`, `dynamic_array.kama`, `inline_dynamic_array.kama`,
+`map.kama`, `ordered_map.kama`, `set.kama`, `ordered_set.kama` and `slot_map.kama` (`lib/std/collections/`).
+`deserializeJsonBuffer`'s comment says "fallibility lives inside the ctor (sticky check + boxed DeError)", so the
+contract puts the check there, and these ctors leave it out.
+
+**Here:** `column::<DynamicArray<int32>>` of an `int4` column gave an empty array. The package now checks the
+reader's sticky error itself, after `T.deserialize` returns (`unlessFailed` in `src/decode.kama`). That check is
+right whatever a type's own deserialize does, so it stays when this closes. Every other reader (std's JSON and KBIN
+among them) still returns the empty collection.
+
+**The ask:** after `r.beginArray()` (and `beginObject`), `if (r.failed()) { return Result::Err(error:
+DeError.of(kind: r.errorKind())); }` in each of those ctors, as the derive does. Or have the entry points
+(`deserializeJsonBuffer` and the KBIN ones) check `r.failed()` after `T.deserialize` returns `Ok`, which would catch a
+hand-written type that forgets it.
+
+**Why HIGH:** a wrong value with no error, from malformed input, in every serde backend.
 
 ## FIXED — kept for the record
 

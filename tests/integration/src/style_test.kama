@@ -1,0 +1,166 @@
+// The session settings this client sends or checks, against a real server:
+//   - replication: each value as the server judged it (tools/gen-libpq-test-cases.sh). A walsender is refused here;
+//     every other value is sent, so a false one connects and an invalid one gets the server's own refusal.
+//   - DateStyle=ISO at startup, unless options or PGDATESTYLE choose a style, as the server judged each case; run in
+//     kp_style, a database whose own DateStyle is German, which a startup parameter outranks.
+//   - kp_style's IntervalStyle, sql_standard, which this client does not send: a typed read of an interval's text fails
+//     naming it, and the same interval reads in binary.
+//   - a typed read of a date's text after SET DateStyle fails naming it, and resetSession brings ISO back;
+//   - SET client_encoding to LATIN1 ends the session as it is reported.
+import { std::collections::DynamicArray, std::time::Date,
+         postgres::Connection, postgres::Config, postgres::PgError, postgres::Rows, postgres::Environment, postgres::Query,
+         postgres::column, postgres::types::Interval,
+         postgres::conninfo::ConnInfo, postgres::conninfo::ConnInfoError, postgres::conninfo::parseConnInfo,
+         postgres_integration_tests::check, postgres_integration_tests::setting, postgres_integration_tests::conninfoFor,
+         postgres_integration_tests::plainConninfoFor, postgres_integration_tests::open, postgres_integration_tests::openWith,
+         postgres_integration_tests::quietEnvironment, postgres_integration_tests::scalar,
+         postgres_integration_tests::replicationValues, postgres_integration_tests::replicationConnects,
+         postgres_integration_tests::replicationMessages, postgres_integration_tests::datestyleOptions,
+         postgres_integration_tests::datestyleEnvironments, postgres_integration_tests::datestyleVerdicts,
+         postgres_integration_tests::datestyleChosen };
+export { styleTests };
+
+// What a connect with `conninfo` under `env` gives: "" when it connects and answers, else the error's message.
+unsafe fn string tried(const ref string conninfo, const ref Environment env) {
+    Result<Connection, PgError> r = openWith(conninfo: conninfo, env: env);
+    Connection c = match (give r) { case Ok(value: v): give v; case Err(error: e): { return e.message(); } };
+    string one = scalar(c: c, sql: "select 1");
+    c.close();
+    if (!one.equals(other: "1")) { return "query failed: ".concat(other: one); }
+    return "";
+}
+
+unsafe fn int32 replicationTests() {
+    int32 f = 0;
+    DynamicArray<string> values = replicationValues();
+    DynamicArray<bool> connects = replicationConnects();
+    DynamicArray<string> messages = replicationMessages();
+    Environment env = quietEnvironment();
+    string port = setting(name: "PGTEST_PORT");
+    isize i = 0;
+    while (i < values.length()) {
+        string got = tried(conninfo: plainConninfoFor(user: "kp_trust").concat(other: " replication=").concat(other: values[i]), env: env);
+        string want = messages[i].replace(old: "@PORT@", with: port);
+        if (messages[i].contains(substring: "replication connection") || messages[i].contains(substring: "WAL sender")) {
+            want = "replication connections are not supported by this client";
+        }
+        if (connects[i]) { want = ""; }
+        f = f + check(ok: got.equals(other: want), what: "replication: \"".concat(other: values[i]).concat(other: "\": want \"").concat(other: want).concat(other: "\", got \"").concat(other: got).concat(other: "\""));
+        i = i + 1;
+    }
+    return f;
+}
+
+// The style part of a DateStyle ("ISO" of "ISO, MDY").
+fn string styleOf(const ref string dateStyle) {
+    Optional<isize> comma = dateStyle.find(substring: ",");
+    return match (comma) { case Some(value: at): dateStyle.substring(start: 0, end: at); case None: copy dateStyle; };
+}
+
+unsafe fn int32 datestyleTests() {
+    int32 f = 0;
+    DynamicArray<string> options = datestyleOptions();
+    DynamicArray<string> environments = datestyleEnvironments();
+    DynamicArray<string> verdicts = datestyleVerdicts();
+    DynamicArray<string> chosen = datestyleChosen();
+    isize i = 0;
+    while (i < options.length()) {
+        if (!verdicts[i].equals(other: "fail")) {
+            Result<ConnInfo, ConnInfoError> parsed = parseConnInfo(text: conninfoFor(user: "kp_trust").concat(other: " dbname=kp_style"));
+            ConnInfo info = match (give parsed) { case Ok(value: x): give x; case Err(error: e): { return f + check(ok: false, what: "datestyle: parse"); } };
+            if (options[i].length() > 0) { info.set(keyword: "options", value: copy options[i]); }
+            Environment env = quietEnvironment();
+            if (!environments[i].equals(other: "-")) { env.set(name: "PGDATESTYLE", value: copy environments[i]); }
+            Result<Config, PgError> config = Config.resolve(info: give info, environment: env);
+            string shown = match (give config) {
+                case Ok(value: cfg): {
+                    Result<Connection, PgError> r = Connection.connect(config: cfg);
+                    := match (give r) { case Ok(value: c): scalar(c: c, sql: "show DateStyle"); case Err(error: e): e.message(); };
+                }
+                case Err(error: e): e.message();
+            };
+            string want = "ISO";
+            if (verdicts[i].equals(other: "style")) { want = copy chosen[i]; }
+            string got = styleOf(dateStyle: shown);
+            string what = "datestyle: options \"".concat(other: options[i]).concat(other: "\", PGDATESTYLE ").concat(other: environments[i]);
+            f = f + check(ok: got.equals(other: want), what: what.concat(other: ", in kp_style: want style ").concat(other: want).concat(other: ", got ").concat(other: shown));
+        }
+        i = i + 1;
+    }
+    return f;
+}
+
+unsafe fn int32 kpStyleTests() {
+    int32 f = 0;
+    Result<Connection, PgError> r = open(conninfo: conninfoFor(user: "kp_trust").concat(other: " dbname=kp_style"));
+    Connection c = match (give r) { case Ok(value: v): give v; case Err(error: e): { string m = e.message(); return check(ok: false, what: "kp_style: connect: ".concat(other: m)); } };
+    string dates = scalar(c: c, sql: "show DateStyle");
+    string intervals = scalar(c: c, sql: "show IntervalStyle");
+    f = f + check(ok: dates.equals(other: "ISO, MDY"), what: "kp_style: DateStyle=ISO outranks the database's German: ".concat(other: dates));
+    f = f + check(ok: intervals.equals(other: "sql_standard"), what: "kp_style: IntervalStyle is the database's, which this client does not send: ".concat(other: intervals));
+
+    // An interval in sql_standard: its text reads as a string, not as an Interval; in binary it reads.
+    string sql = "select interval '1 year 2 months 3 days 04:05:06'";
+    Result<DynamicArray<Rows>, PgError> text = c.simpleQuery(sql: sql);
+    match (give text) {
+        case Ok(value: rs): {
+            Result<Interval, PgError> typed = column::<Interval>(rows: rs[0], row: 0, index: 0);
+            string tm = match (typed) { case Ok(value: v): "read"; case Err(error: e): e.message(); };
+            f = f + check(ok: tm.contains(substring: "the session's IntervalStyle is \"sql_standard\""), what: "kp_style: a text interval in sql_standard fails naming IntervalStyle: ".concat(other: tm));
+            Result<string, PgError> s = column::<string>(rows: rs[0], row: 0, index: 0);
+            bool asText = match (s) { case Ok(value: v): v.equals(other: "+1-2 +3 +4:05:06"); case Err(error: e): false; };
+            f = f + check(ok: asText, what: "kp_style: the interval reads as its sql_standard text");
+        }
+        case Err(error: e): { string m = e.message(); f = f + check(ok: false, what: "kp_style: interval as text: ".concat(other: m)); }
+    };
+    Query q = Query.make(sql: copy sql);
+    Result<Rows, PgError> binary = c.query(q: q);
+    match (give binary) {
+        case Ok(value: rows): {
+            Result<Interval, PgError> v = column::<Interval>(rows: rows, row: 0, index: 0);
+            bool read = match (v) { case Ok(value: x): x.months() == 14 && x.days() == 3 && x.micros() == 14706000000i64; case Err(error: e): false; };
+            f = f + check(ok: read, what: "kp_style: the same interval in binary reads, whatever IntervalStyle");
+        }
+        case Err(error: e): { string m = e.message(); f = f + check(ok: false, what: "kp_style: interval in binary: ".concat(other: m)); }
+    };
+
+    // SET DateStyle: a date's text in SQL style fails naming it, and resetSession brings this client's ISO back.
+    Result<DynamicArray<Rows>, PgError> set = c.simpleQuery(sql: "set DateStyle = 'SQL, DMY'; select date '2026-10-25'");
+    match (give set) {
+        case Ok(value: rs): {
+            Result<Date, PgError> d = column::<Date>(rows: rs[1], row: 0, index: 0);
+            string dm = match (d) { case Ok(value: v): "read"; case Err(error: e): e.message(); };
+            f = f + check(ok: dm.contains(substring: "the session's DateStyle is \"SQL, DMY\""), what: "kp_style: a date after SET DateStyle fails naming it: ".concat(other: dm));
+            Result<string, PgError> s = column::<string>(rows: rs[1], row: 0, index: 0);
+            bool asText = match (s) { case Ok(value: v): v.equals(other: "25/10/2026"); case Err(error: e): false; };
+            f = f + check(ok: asText, what: "kp_style: the date reads as its SQL text");
+        }
+        case Err(error: e): { string m = e.message(); f = f + check(ok: false, what: "kp_style: SET DateStyle: ".concat(other: m)); }
+    };
+    Result<Unit, PgError> reset = c.resetSession();
+    bool resetOk = match (reset) { case Ok(value: u): true; case Err(error: e): false; };
+    string back = scalar(c: c, sql: "show DateStyle");
+    f = f + check(ok: resetOk && back.equals(other: "ISO, MDY"), what: "kp_style: resetSession brings DateStyle=ISO back: ".concat(other: back));
+    string today = scalar(c: c, sql: "select date '2026-10-25'");
+    Result<DynamicArray<Rows>, PgError> again = c.simpleQuery(sql: "select date '2026-10-25'");
+    bool typed = match (give again) {
+        case Ok(value: rs): { Result<Date, PgError> d = column::<Date>(rows: rs[0], row: 0, index: 0); := match (d) { case Ok(value: v): v.day() == 25ui8; case Err(error: e): false; }; }
+        case Err(error: e): false;
+    };
+    f = f + check(ok: typed && today.equals(other: "2026-10-25"), what: "kp_style: after the reset a date's text reads typed again: ".concat(other: today));
+
+    // client_encoding: a SET to LATIN1 ends the session as the server reports it.
+    Result<DynamicArray<Rows>, PgError> latin = c.simpleQuery(sql: "set client_encoding = 'LATIN1'");
+    string lm = match (latin) { case Ok(value: v): "kept"; case Err(error: e): e.message(); };
+    f = f + check(ok: lm.equals(other: "the server's client_encoding is LATIN1; this client requires UTF8") && c.isClosed(),
+                  what: "client_encoding: SET to LATIN1 ends the session: ".concat(other: lm));
+    return f;
+}
+
+unsafe fn int32 styleTests() {
+    int32 f = 0;
+    f = f + replicationTests();
+    f = f + datestyleTests();
+    f = f + kpStyleTests();
+    return f;
+}

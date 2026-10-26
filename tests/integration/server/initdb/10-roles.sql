@@ -28,6 +28,12 @@ CREATE DATABASE kp_test OWNER kp_scram;
 
 -- A database whose every login raises a NOTICE (a login event trigger, PostgreSQL 17 and later), so a test can
 -- see a notice sent during startup reach std::log. On older servers it is an ordinary, quiet database.
+-- A database whose own settings print dates and intervals in other styles. A startup parameter outranks a database's
+-- setting, so this client's DateStyle=ISO shows here, and IntervalStyle, which it does not send, stays sql_standard.
+CREATE DATABASE kp_style;
+ALTER DATABASE kp_style SET DateStyle = 'German';
+ALTER DATABASE kp_style SET IntervalStyle = 'sql_standard';
+
 CREATE DATABASE kp_notice;
 \connect kp_notice
 DO $$

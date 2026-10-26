@@ -14,9 +14,14 @@ type resource Rows implements Sendable {
     DynamicArray<RowValues> rows;
     string tag;
     bool more = false;
+    // The styles the server printed its text in, as the session reported them: "" for DateStyle ISO and IntervalStyle
+    // postgres, which a typed read of a date's or an interval's text needs; else the style. Binary values ignore them.
+    string dateStyle;
+    string intervalStyle;
 
     public ctor make(DynamicArray<FieldDescription> fields, DynamicArray<RowValues> rows, string tag) {
         this.fields = give fields; this.rows = give rows; this.tag = give tag; this.more = false;
+        this.dateStyle = ""; this.intervalStyle = "";
     }
 
     // A connection fills a result as the messages arrive: the RowDescription first, then each DataRow, then the
@@ -24,8 +29,11 @@ type resource Rows implements Sendable {
     fn void addRow(RowValues row) { this.rows.add(item: give row); }
     fn void complete(string tag) { this.tag = give tag; }
     fn void suspend() { this.more = true; }
-    friend postgres::Connection::collect[addRow, complete];
-    friend postgres::Connection::readRows[suspend];
+    fn void styled(const ref string dateStyle, const ref string intervalStyle) {
+        this.dateStyle = copy dateStyle; this.intervalStyle = copy intervalStyle;
+    }
+    friend postgres::Connection::collect[addRow, complete, styled];
+    friend postgres::Connection::readRows[suspend, styled];
 
     public const fn isize columnCount() { return this.fields.length(); }
     // The description of column `index`: its name, its type's OID, its format.
@@ -61,10 +69,12 @@ type resource Rows implements Sendable {
     // A portal's Execute stopped at its row limit (PortalSuspended): fetch again for the rest.
     public const fn bool suspended() { return this.more; }
 
-    // The row itself, for the typed readers.
+    // The row itself, and the styles its text is in, for the typed readers.
     const fn const ref RowValues values(isize row) { return this.rows[row]; }
-    friend postgres::valueReader[values];
-    friend postgres::rowReader[values];
+    const fn const ref string dateStyleOf() { return this.dateStyle; }
+    const fn const ref string intervalStyleOf() { return this.intervalStyle; }
+    friend postgres::valueReader[values, dateStyleOf, intervalStyleOf];
+    friend postgres::rowReader[values, dateStyleOf, intervalStyleOf];
 }
 
 fn Optional<int64> countFromTag(const ref string tag) {

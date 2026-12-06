@@ -28,7 +28,7 @@ type resource TransportStream implements ReliableStream, Sendable {
     public unsafe fn Result<isize, IoError> write(ConstView<uint8> bytes) {
         Result<isize, IoError> w = this.link.write(bytes: bytes);
         bool none = match (w) { case Ok(value: n): n == 0 && bytes.length() > 0; case Err(error: e): false; };
-        if (none) { return Result::Err(error: IoError.of(kind: IoErrorKind::WouldBlock)); }
+        if (none) { return Result::Err(error: IoError.make(kind: IoErrorKind::WouldBlock)); }
         return w;
     }
 

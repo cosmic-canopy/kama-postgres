@@ -42,7 +42,7 @@ type resource ScriptDialer implements Dialer, Sendable {
                 Owned<Transport> plain = new FakeServer.make(steps: give s, chunk: 1, writeLimit: 3);
                 return Result::Ok(value: give plain);
             }
-            case None: { return Result::Err(error: IoError.of(kind: IoErrorKind::ConnectionRefused)); }
+            case None: { return Result::Err(error: IoError.make(kind: IoErrorKind::ConnectionRefused)); }
         };
     }
 }

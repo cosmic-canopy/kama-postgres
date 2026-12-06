@@ -6,7 +6,7 @@ import { std::collections::DynamicArray, std::collections::FixedArray,
          std::encoding::hex::decode as hexDecode, std::encoding::hex::encode as hexEncode,
          std::encoding::hex::DecodeError as HexError, std::encoding::base64::encode as b64encode,
          std::encoding::base64::decode as b64decode, std::encoding::base64::DecodeError as Base64Error,
-         std::encoding::utf8::decode as utf8Decode, std::encoding::utf8::Utf8Error, std::fmt::parse,
+         std::encoding::utf8::decode as utf8Decode, std::encoding::utf8::Utf8Error, std::fmt::Parseable,
          std::fmt::ParseError, std::digest::pbkdf2, std::digest::sha256::Sha256,
          std::digest::sha256::hmacSha256, std::digest::sha256::sha256,
          postgres::protocol::saslPrep, postgres::protocol::SaslPrepOutcome, postgres::protocol::scramPassword,
@@ -51,7 +51,7 @@ unsafe fn bool matchesVerifier(const ref string password, const ref string verif
     if (k < 0) { return false; }
     string storedText = keys.substring(start: 0, end: k);
     string serverText = keys.substring(start: k + 1, end: keys.length());
-    Result<int32, ParseError> iterations = parse::<int32>(s: iterationText);
+    Result<int32, ParseError> iterations = Parseable::<int32>.parse(text: iterationText);
     int32 n = match (iterations) { case Ok(value: v): v; case Err(error: e): { return false; } };
     Result<DynamicArray<uint8>, Base64Error> salt = b64decode(text: saltText);
     DynamicArray<uint8> s = match (give salt) { case Ok(value: v): give v; case Err(error: e): { return false; } };

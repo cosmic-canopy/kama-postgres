@@ -51,7 +51,7 @@ unsafe fn int32 notifyTests() {
     Instant start = monotonicNow();
     Result<Optional<Notification>, PgError> later = listener.waitForNotification(timeout: Optional::Some(value: Duration.fromSecs(s: 10i64)));
     int64 ms = (monotonicNow() - start).asMillis();
-    worker.join();
+    give worker.join();
     string third = described(r: later);
     f = f + check(ok: third.equals(other: "kp_jobs:from afar") && ms >= 200i64 && ms < 9000i64, what: "notify: one sent while waiting, after ${ms} ms (".concat(other: third).concat(other: ")"));
 

@@ -289,7 +289,7 @@ type resource Connection implements Sendable, Transactional {
         // addresses as they resolve, from one generator, as libpq does. libpq's Fisher-Yates runs inside out and std's from
         // the end; both are uniform, and libpq's stream is not reproducible across processes either.
         bool random = config.loadBalanceRandom();
-        Rng rng = Rng.seeded(seed: 0ui64);
+        Rng rng = Rng.fromSeed(seed: 0ui64);
         if (random) { rng = Rng.fromEntropy(); }
         DynamicArray<isize> order = DynamicArray.empty();
         isize k = 0;
@@ -364,11 +364,11 @@ type resource Connection implements Sendable, Transactional {
         if (config.host(index: hostIndex).kind() == HostKind::Address) {
             Optional<IpAddr> ip = parseIp(text: config.host(index: hostIndex).address());
             match (ip) {
-                case Some(value: a): { targets.add(item: DialTarget.overTcp(host: copy shown, port: copy portText, address: SocketAddr.of(ip: a, port: port))); }
+                case Some(value: a): { targets.add(item: DialTarget.overTcp(host: copy shown, port: copy portText, address: SocketAddr.make(ip: a, port: port))); }
                 case None: {
                     failures.add(attempt: ConnectAttempt.make(host: copy shown, address: "", port: copy portText,
                         lead: "could not parse network address \"".concat(other: config.host(index: hostIndex).address()).concat(other: "\": "),
-                        error: PgError::Io(error: IoError.of(kind: IoErrorKind::InvalidInput)), passfile: "", note: ""));
+                        error: PgError::Io(error: IoError.make(kind: IoErrorKind::InvalidInput)), passfile: "", note: ""));
                 }
             };
             return Result::Ok(value: give targets);

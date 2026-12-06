@@ -321,7 +321,7 @@ type resource Wire implements Sendable {
             bool wait = false;
             match (r) {
                 case Ok(value: n): {
-                    if (n == 0) { return Result::Err(error: this.failure(error: IoError.of(kind: IoErrorKind::UnexpectedEof), doing: Doing::Reading)); }
+                    if (n == 0) { return Result::Err(error: this.failure(error: IoError.make(kind: IoErrorKind::UnexpectedEof), doing: Doing::Reading)); }
                     this.end = this.end + n;
                 }
                 case Err(error: e): {

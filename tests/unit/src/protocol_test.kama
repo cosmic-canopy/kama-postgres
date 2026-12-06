@@ -11,7 +11,7 @@ import { std::collections::DynamicArray, std::collections::ConstView, std::encod
          postgres::protocol::closeStatement, postgres::protocol::sync, postgres::protocol::saslInitialResponse,
          postgres::protocol::password,
          postgres::protocol::Frame, postgres::protocol::Framing, postgres::protocol::frame, postgres::protocol::decode,
-         postgres::protocol::cFormat, std::fmt::parse as parseNumber, std::fmt::ParseError,
+         postgres::protocol::cFormat, std::fmt::Parseable, std::fmt::ParseError,
          postgres_unit_tests::framingLengths, postgres_unit_tests::framingRules,
          postgres::protocol::BackendMessage, postgres::protocol::FieldDescription, postgres::protocol::RowValues,
          postgres::protocol::ErrorFields,
@@ -186,7 +186,7 @@ fn string outcomesFor(const ref DynamicArray<string> rules, const ref string pla
             else {
                 string types = copy parts[1];
                 foreach (string t in types.split(separator: " ")) {
-                    Result<int32, ParseError> n = parseNumber::<int32>(s: t);
+                    Result<int32, ParseError> n = Parseable::<int32>.parse(text: t);
                     bool named = match (n) { case Ok(value: v): v == cast<int32>(tag); case Err(error: e): false; };
                     if (named) { return copy parts[2]; }
                 }

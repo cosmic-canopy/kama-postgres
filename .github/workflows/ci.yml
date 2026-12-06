@@ -32,7 +32,7 @@ concurrency:
 env:
   # Pinned rather than `latest`, so a compiler release cannot turn this repository red without a commit.
   # Raise it deliberately, in the same commit that raises the manifests' "kama" floor.
-  KAMA_VERSION: v0.9.734
+  KAMA_VERSION: v0.9.1073
 
 jobs:
   unit:
@@ -42,7 +42,7 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, name: linux-x64 }
-          - { os: macos-14, name: macos-arm64 }
+          - { os: macos-26, name: macos-arm64 }
           - { os: windows-latest, name: windows-x64 }
     runs-on: ${{ matrix.os }}
     defaults:

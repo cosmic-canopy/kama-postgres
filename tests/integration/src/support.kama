@@ -1,6 +1,6 @@
 // What every live test shares: connection strings for the test server, a hermetic environment, a log sink that
 // counts what the client logs, and a notice handler that hands notices back to the test.
-import { core::env as getenv, std::collections::DynamicArray, std::concurrent::Sender, std::fs::writeText,
+import { core::env::env as getenv, std::collections::DynamicArray, std::concurrent::Sender, std::fs::writeText,
          std::fs::setPermissions, std::fs::Permissions, std::io::IoError,
          postgres::Config, postgres::Connection, postgres::PgError, postgres::Environment, postgres::Rows, postgres::columnOpt,
          postgres::NoticeHandler, postgres::ServerError, postgres::conninfo::ConnInfo,

@@ -7,7 +7,7 @@
 // The server is the connection string given as the argument. Without one, the string is empty, and libpq's PG*
 // variables, service file and ~/.pgpass decide, as they do for psql. The table is temporary, so the example needs no
 // privilege beyond connecting. Exit 0 when every value read back is the one written.
-import { core::args, core::println, std::collections::DynamicArray,
+import { core::env::args, core::println, std::collections::DynamicArray,
          postgres::Config, postgres::Connection, postgres::PgError, postgres::Rows, postgres::column,
          postgres::columnOpt };
 

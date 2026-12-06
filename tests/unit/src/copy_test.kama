@@ -199,12 +199,12 @@ unsafe fn int32 copyTests() {
     match (give m6) {
         case Ok(value: x): {
             Connection k = give x;
-            SliceReader source = SliceReader.make(src: "1\tone\n2\ttwo\n");
+            SliceReader source = SliceReader.fromText(text: "1\tone\n2\ttwo\n");
             Result<Optional<int64>, PgError> copied = k.copyFrom(sql: copyIn, source: source);
             f = f + check(ok: shown(r: copied).equals(other: "2 rows"), what: "copy: copyFrom a Reader (".concat(other: shown(r: copied)).concat(other: ")"));
             StringWriter sink = StringWriter.make();
             Result<Optional<int64>, PgError> written = k.copyTo(sql: copyOut, sink: sink);
-            string text = sink.finish();
+            string text = give sink.finish();
             f = f + check(ok: shown(r: written).equals(other: "2 rows") && text.equals(other: "1\tone\n2\ttwo\n"), what: "copy: copyTo a Writer (".concat(other: text).concat(other: ")"));
         }
         case Err(error: x): { f = f + check(ok: false, what: "copy: connect 6"); }

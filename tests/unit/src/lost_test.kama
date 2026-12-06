@@ -42,18 +42,18 @@ type resource Faulty implements Transport, Sendable {
         if (this.reads == this.readAt) {
             return match (this.readError) {
                 case Some(value: e): Result::Err(error: e);
-                case None: Result::Err(error: IoError.of(kind: this.readKind));
+                case None: Result::Err(error: IoError.make(kind: this.readKind));
             };
         }
         return this.inner.read(into: into);
     }
     public unsafe fn Result<isize, IoError> write(ConstView<uint8> bytes) {
         this.writes = this.writes + 1;
-        if (this.writes == this.writeAt) { return Result::Err(error: IoError.of(kind: this.writeKind)); }
+        if (this.writes == this.writeAt) { return Result::Err(error: IoError.make(kind: this.writeKind)); }
         return this.inner.write(bytes: bytes);
     }
     public unsafe fn Result<Ready, IoError> wait(Interest interest, int32 timeoutMs) {
-        if (this.waitFails && this.readAt > 0 && this.reads >= this.readAt) { return Result::Err(error: IoError.of(kind: this.waitKind)); }
+        if (this.waitFails && this.readAt > 0 && this.reads >= this.readAt) { return Result::Err(error: IoError.make(kind: this.waitKind)); }
         return this.inner.wait(interest: interest, timeoutMs: timeoutMs);
     }
     public unsafe fn void shutdown() { this.inner.shutdown(); }
@@ -93,8 +93,8 @@ unsafe fn string queried(isize writeAt, IoErrorKind writeKind, isize readAt, IoE
 unsafe fn int32 lostTests() {
     int32 f = 0;
     IoErrorKind none = IoErrorKind::Other;
-    string timedOut = IoError.of(kind: IoErrorKind::TimedOut).message();
-    string unreachable = IoError.of(kind: IoErrorKind::HostUnreachable).message();
+    string timedOut = IoError.make(kind: IoErrorKind::TimedOut).message();
+    string unreachable = IoError.make(kind: IoErrorKind::HostUnreachable).message();
 
     string w = queried(writeAt: 2, writeKind: IoErrorKind::TimedOut, readAt: 0, readKind: none, waitFails: false, waitKind: none, hangUp: false);
     f = f + check(ok: w.equals(other: "could not send data to server: ".concat(other: timedOut)), what: "lost: a write that fails, as pqsecure_raw_write words it: ".concat(other: w));

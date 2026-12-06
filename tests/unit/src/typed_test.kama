@@ -425,21 +425,21 @@ type enum Untyped implements Deserializable<This> {
 
     public ctor Result<Untyped, Owned<Error>> deserialize(Deserializer r) {
         ValueKind k = r.peekKind();
-        if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+        if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
         match (k) {
             case Null: {
                 if (!r.readNull()) { r.failWith(kind: DeErrorKind::Malformed); }
-                if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+                if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
                 return Result::Ok(value: Untyped::Null);
             }
             case Bool: {
                 bool b = r.readBool();
-                if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+                if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
                 return Result::Ok(value: Untyped::Bool(value: b));
             }
             case Number: {
                 string t = r.readNumberText();
-                if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+                if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
                 return Result::Ok(value: Untyped::Number(text: give t));
             }
             case Array: {
@@ -450,7 +450,7 @@ type enum Untyped implements Deserializable<This> {
                     match (give e) { case Ok(value: v): { } case Err(error: x): { return Result::Err(error: give x); } };
                     n = n + 1;
                 }
-                if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+                if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
                 return Result::Ok(value: Untyped::List(count: n));
             }
             case Object: {
@@ -463,12 +463,12 @@ type enum Untyped implements Deserializable<This> {
                     n = n + 1;
                 }
                 r.endObject();
-                if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+                if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
                 return Result::Ok(value: Untyped::Record(count: n));
             }
             case _: {
                 string t = r.readString();
-                if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+                if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
                 return Result::Ok(value: Untyped::Text(text: give t));
             }
         };

@@ -104,7 +104,7 @@ type resource Waiter implements Sendable {
     }
 
     public unsafe ctor Result<Waiter, IoError> over(isize handle) {
-        Result<Poller, IoError> made = Poller.create();
+        Result<Poller, IoError> made = Poller.open();
         Poller poller = match (give made) { case Ok(value: p): give p; case Err(error: e): { return Result::Err(error: e); } };
         return Result::Ok(value: Waiter.make(poller: give poller, handle: handle));
     }
@@ -149,7 +149,7 @@ type resource TcpTransport implements Transport, Sendable {
         Waiter waiter = match (give made) { case Ok(value: w): give w; case Err(error: e): { return Result::Err(error: e); } };
         Result<Ready, IoError> waited = waiter.wait(interest: Interest::Write, timeoutMs: timeoutMs);
         Ready ready = match (waited) { case Ok(value: r): r; case Err(error: e): { return Result::Err(error: e); } };
-        if (!ready.readable && !ready.writable) { return Result::Err(error: IoError.of(kind: IoErrorKind::TimedOut)); }
+        if (!ready.readable && !ready.writable) { return Result::Err(error: IoError.make(kind: IoErrorKind::TimedOut)); }
         Result<Unit, IoError> connected = stream.checkConnected();
         match (connected) { case Ok(value: u): { } case Err(error: e): { return Result::Err(error: e); } };
         Result<Unit, IoError> nodelay = stream.setNoDelay(on: true);
@@ -206,7 +206,7 @@ type resource UnixTransport implements Transport, Sendable {
         // A local connect has usually completed already; one in flight resolves once the socket is writable.
         Result<Ready, IoError> waited = waiter.wait(interest: Interest::Write, timeoutMs: timeoutMs);
         Ready ready = match (waited) { case Ok(value: r): r; case Err(error: e): { return Result::Err(error: e); } };
-        if (!ready.readable && !ready.writable) { return Result::Err(error: IoError.of(kind: IoErrorKind::TimedOut)); }
+        if (!ready.readable && !ready.writable) { return Result::Err(error: IoError.make(kind: IoErrorKind::TimedOut)); }
         Result<Unit, IoError> connected = stream.checkConnected();
         match (connected) { case Ok(value: u): { } case Err(error: e): { return Result::Err(error: e); } };
         return Result::Ok(value: UnixTransport.make(stream: give stream, waiter: give waiter));
@@ -244,7 +244,7 @@ fn Result<UnixAddr, IoError> unixAddress(const ref string path, bool linuxAbstra
 
 @compileFor(!OS_LINUX)
 fn Result<UnixAddr, IoError> unixAddress(const ref string path, bool linuxAbstract) {
-    if (linuxAbstract) { return Result::Err(error: IoError.of(kind: IoErrorKind::InvalidInput)); }
+    if (linuxAbstract) { return Result::Err(error: IoError.make(kind: IoErrorKind::InvalidInput)); }
     return UnixAddr.fromPath(path: path);
 }
 

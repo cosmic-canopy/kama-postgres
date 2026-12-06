@@ -7,7 +7,7 @@
 //
 // The server is the connection string given as the argument, or libpq's PG* variables without one. The table is
 // temporary. Exit 0 when the first batch keeps its rows and the second, which fails halfway, keeps none.
-import { core::args, core::println, std::collections::DynamicArray,
+import { core::env::args, core::println, std::collections::DynamicArray,
          postgres::Batch, postgres::BatchResult, postgres::Config, postgres::Connection, postgres::PgError,
          postgres::Rows, postgres::column, postgres::pg };
 

@@ -6,7 +6,22 @@ All notable changes to this package are recorded here. The format follows
 
 ## [Unreleased]
 
+Builds on kama 0.9.1073, and S1 of phase 10 (configuration and session). Needs **kama ≥ 0.9.1073**, up from 0.9.734,
+and `@kama/tls` ^0.1.9, up from ^0.1.7. Verified on kama 0.9.1073, debug and release, on macOS arm64 against
+PostgreSQL 18, in plaintext, over TLS and through its restarts; CI runs the rest of the matrix.
+
+Upgrading from 0.4: raise kama to 0.9.1073. The array type of `record` is `RECORD_ARRAY`, where it was `_RECORD`, which
+kama no longer accepts as a constant's name. The DateStyle and keyword changes below are what a caller may notice.
+
 ### Changed
+- **Needs kama 0.9.1073**, up from 0.9.734. std renamed what this package calls (`IoError.make`, `DeError.make`,
+  `SocketAddr.make`, `Rng.fromSeed`, `Poller.open()`, `Parseable::<T>.parse(text:)`), a `Deserializer` answers
+  `duplicateKey` (a row's reader leniently, as it does an unknown column), and a constant may not start with `_`. No
+  source builds on both 0.9.1073 and 0.9.841, so 0.4.0 stays the version for compilers before it.
+- **`types::_RECORD` is `RECORD_ARRAY`**, OID 2287, named as every other array type is. `tools/gen-pg-catalog.sh`
+  names it so.
+- **Needs @kama/tls 0.1.9**, the first that builds on 0.9.1073.
+- CI's macOS leg runs on macos-26, since GitHub retired macos-14.
 - **DateStyle=ISO is sent at startup**, as pgjdbc and sqlx send it, so a date's text is ISO's whatever the server, the
   role or the database would print. libpq sends none. It is left out when the caller chooses a style, in PGDATESTYLE or
   with `-c datestyle=…` (or `--datestyle=…`) in `options`. A setting of the order alone (`DMY`, `European`) keeps it:

@@ -9,7 +9,7 @@
 //
 // The server is the connection string given as the argument, or libpq's PG* variables without one. Exit 0 when every
 // job is handled, in the order sent, and each came from the producer's session.
-import { core::args, core::println, std::concurrent::Isolate, std::time::Duration,
+import { core::env::args, core::println, std::concurrent::Isolate, std::time::Duration,
          postgres::Config, postgres::Connection, postgres::Notification, postgres::PgError, postgres::Rows,
          postgres::column, postgres::pg };
 
@@ -77,7 +77,7 @@ fn uint8 main() {
             case None: { println(s: "no job came within 10 s"); return 1; }
         };
     }
-    running.join();
+    give running.join();
     conn.close();
     if (!handled.equals(other: "ORDER 1, ORDER 2, ORDER 3") || !fromProducer) {
         println(s: "expected ORDER 1, ORDER 2, ORDER 3, each from the producer's session");

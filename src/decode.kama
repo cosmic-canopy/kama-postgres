@@ -535,6 +535,8 @@ type resource CellReader implements Deserializer {
     // A column no field of the struct claims is passed over, as sqlx's FromRow and Dapper pass it: a row may carry
     // more columns than the type reads. Each field() moves to the next column, so nothing is left to skip.
     public fn void unknownField() { }
+    // Leniently too: two columns of one name (`SELECT 1 AS a, 2 AS a`) leave the field the last one, as before.
+    public fn void duplicateKey() { }
     // A row has no maps.
     public fn bool atKeyedMap() { return false; }
 }
@@ -626,7 +628,7 @@ unsafe fn Result<T, PgError> column<T: Deserializable<T>>(const ref Rows rows, i
 unsafe fn Result<T, PgError> unlessFailed<T>(const ref CellReader r, const ref Rows rows, isize index, T value) {
     if (r.failed()) {
         T dropped = give value;
-        Owned<Error> cause = new DeError.of(kind: r.errorKind());
+        Owned<Error> cause = new DeError.make(kind: r.errorKind());
         return Result::Err(error: readFailure(r: r, rows: rows, index: index, e: give cause));
     }
     return Result::Ok(value: give value);

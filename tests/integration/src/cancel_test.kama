@@ -40,7 +40,7 @@ unsafe fn int32 cancelOne(const ref string conninfo, const ref string what, bool
     Instant start = monotonicNow();
     Result<DynamicArray<Rows>, PgError> r = c.simpleQuery(sql: "select pg_sleep(30)");
     Duration took = monotonicNow() - start;
-    worker.join();
+    give worker.join();
     Optional<string> sent = rx.recv();
     string how = match (give sent) { case Some(value: s): give s; case None: "(no report)"; };
     f = f + check(ok: how.equals(other: "sent"), what: what.concat(other: ": the request is sent (").concat(other: how).concat(other: ")"));

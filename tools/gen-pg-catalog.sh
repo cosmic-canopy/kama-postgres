@@ -88,6 +88,8 @@ perl -0777 -e '
     my @consts;
     for my $r (@rows) {
         my $c = uc $r->[1];
+        # _record is the one array type with a row of its own; a constant may not start with "_", so it is named as the others are
+        $c = substr($c, 1) . "_ARRAY" if $c =~ /^_/;
         push @consts, [$c, $r->[0], $r->[1]];
         push @consts, ["${c}_ARRAY", $r->[2], "_" . $r->[1]] if defined $r->[2];
     }

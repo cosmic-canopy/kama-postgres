@@ -9,7 +9,7 @@
 // nothing else was sent.
 import { std::collections::DynamicArray, std::concurrent::Channel, std::concurrent::Sender, std::concurrent::Receiver,
          std::concurrent::RecvError, std::concurrent::Isolate, std::concurrent::cpuCount, std::io::IoError,
-         std::io::IoErrorKind, std::fmt::parse, std::fmt::ParseError, std::memory::Owned, std::time::Duration, std::time::Instant, std::time::monotonicNow,
+         std::io::IoErrorKind, std::fmt::Parseable, std::fmt::ParseError, std::memory::Owned, std::time::Duration, std::time::Instant, std::time::monotonicNow,
          std::time::sleep,
          postgres::Connection, postgres::Config, postgres::Environment, postgres::PgError, postgres::Rows, postgres::Query,
          postgres::Transport, postgres::TransactionStatus, postgres::PipelineStatus, postgres::CacheMode,
@@ -101,7 +101,7 @@ type resource ScriptConnector implements Connector, Sendable {
                 case _: { }
             };
         }
-        return Result::Err(error: PgError::Io(error: IoError.of(kind: IoErrorKind::ConnectionRefused)));
+        return Result::Err(error: PgError::Io(error: IoError.make(kind: IoErrorKind::ConnectionRefused)));
     }
 
     public fn Owned<Connector> fork() {
@@ -302,7 +302,7 @@ unsafe fn int32 waiterWokenAcrossIsolates() {
     Optional<string> took = rx.recv();
     string got = match (outcome) { case Some(value: v): copy v; case None: "(no report)"; };
     string waited = match (took) { case Some(value: v): copy v; case None: "0"; };
-    Result<int64, ParseError> ms = parse::<int64>(s: waited);
+    Result<int64, ParseError> ms = Parseable::<int64>.parse(text: waited);
     bool waitedLong = match (ms) { case Ok(value: v): v >= 150i64; case Err(error: e): false; };
     isize n = connects(log: ref log);
     return check(ok: got.equals(other: "ok") && waitedLong && n == 1,
@@ -337,7 +337,7 @@ unsafe fn int32 waiterWokenByFreedPlace() {
     Optional<string> took = rx.recv();
     string got = match (outcome) { case Some(value: v): copy v; case None: "(no report)"; };
     string waited = match (took) { case Some(value: v): copy v; case None: "0"; };
-    Result<int64, ParseError> ms = parse::<int64>(s: waited);
+    Result<int64, ParseError> ms = Parseable::<int64>.parse(text: waited);
     bool waitedLong = match (ms) { case Ok(value: v): v >= 150i64; case Err(error: e): false; };
     isize n = connects(log: ref log);
     return check(ok: got.equals(other: "ok") && waitedLong && n == 2,
@@ -1180,7 +1180,7 @@ unsafe fn int32 droppedWithin(int32 kind, int64 most, const ref string what) {
 
 // Whether `took` is a number of milliseconds under `most`.
 fn bool tookUnder(const ref string took, int64 most) {
-    Result<int64, ParseError> ms = parse::<int64>(s: took);
+    Result<int64, ParseError> ms = Parseable::<int64>.parse(text: took);
     return match (ms) { case Ok(value: v): v >= 0i64 && v < most; case Err(error: e): false; };
 }
 

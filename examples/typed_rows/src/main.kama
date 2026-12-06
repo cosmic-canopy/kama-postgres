@@ -8,7 +8,7 @@
 //
 // The server is the connection string given as the argument, or libpq's PG* variables without one. The table is
 // temporary. Exit 0 when every row reads back as it was written.
-import { core::args, core::println, std::collections::DynamicArray, std::memory::Owned,
+import { core::env::args, core::println, std::collections::DynamicArray, std::memory::Owned,
          std::serialization::text::json::JsonValue, std::serialization::text::json::serializeJsonBuffer,
          postgres::Config, postgres::Connection, postgres::Limits, postgres::PgError, postgres::Query, postgres::Rows,
          postgres::pg, postgres::rowAs };

@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::fmt::parse, std::fmt::ParseError,
+import { std::collections::DynamicArray, std::collections::ConstView, std::fmt::Parseable, std::fmt::ParseError,
          std::time::Date, std::time::Timestamp, std::time::TimeError, std::memory::Owned,
          postgres::types::DecodeError, postgres::types::FORMAT_TEXT, postgres::types::FORMAT_BINARY, postgres::types::utf8Text };
 export { LocalDateTime, TimeOfDay, TimeTz, Interval,
@@ -207,11 +207,11 @@ type value LocalDateTime implements Formattable, Serializable, Deserializable<Th
     }
     public ctor Result<LocalDateTime, Owned<Error>> deserialize(Deserializer r) {
         string text = r.readString();
-        if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+        if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
         Result<LocalDateTime, DecodeError> v = LocalDateTime.parse(text: text);
         return match (v) {
             case Ok(value: x): Result::Ok(value: x);
-            case Err(error: pe): { r.failWith(kind: DeErrorKind::Malformed); return Result::Err(error: DeError.of(kind: DeErrorKind::Malformed)); }
+            case Err(error: pe): { r.failWith(kind: DeErrorKind::Malformed); return Result::Err(error: DeError.make(kind: DeErrorKind::Malformed)); }
         };
     }
 }
@@ -335,11 +335,11 @@ type value TimeOfDay implements Formattable, Serializable, Deserializable<This> 
     }
     public ctor Result<TimeOfDay, Owned<Error>> deserialize(Deserializer r) {
         string text = r.readString();
-        if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+        if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
         Result<TimeOfDay, DecodeError> v = TimeOfDay.parse(text: text);
         return match (v) {
             case Ok(value: x): Result::Ok(value: x);
-            case Err(error: pe): { r.failWith(kind: DeErrorKind::Malformed); return Result::Err(error: DeError.of(kind: DeErrorKind::Malformed)); }
+            case Err(error: pe): { r.failWith(kind: DeErrorKind::Malformed); return Result::Err(error: DeError.make(kind: DeErrorKind::Malformed)); }
         };
     }
 }
@@ -395,11 +395,11 @@ type value TimeTz implements Formattable, Serializable, Deserializable<This> {
     }
     public ctor Result<TimeTz, Owned<Error>> deserialize(Deserializer r) {
         string text = r.readString();
-        if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+        if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
         Result<TimeTz, DecodeError> v = TimeTz.parse(text: text);
         return match (v) {
             case Ok(value: x): Result::Ok(value: x);
-            case Err(error: pe): { r.failWith(kind: DeErrorKind::Malformed); return Result::Err(error: DeError.of(kind: DeErrorKind::Malformed)); }
+            case Err(error: pe): { r.failWith(kind: DeErrorKind::Malformed); return Result::Err(error: DeError.make(kind: DeErrorKind::Malformed)); }
         };
     }
 }
@@ -486,11 +486,11 @@ type value Interval implements Formattable, Serializable, Deserializable<This> {
     }
     public ctor Result<Interval, Owned<Error>> deserialize(Deserializer r) {
         string text = r.readString();
-        if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+        if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
         Result<Interval, DecodeError> v = Interval.parse(text: text);
         return match (v) {
             case Ok(value: x): Result::Ok(value: x);
-            case Err(error: pe): { r.failWith(kind: DeErrorKind::Malformed); return Result::Err(error: DeError.of(kind: DeErrorKind::Malformed)); }
+            case Err(error: pe): { r.failWith(kind: DeErrorKind::Malformed); return Result::Err(error: DeError.make(kind: DeErrorKind::Malformed)); }
         };
     }
 }

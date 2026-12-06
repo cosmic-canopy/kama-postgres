@@ -9,7 +9,7 @@
 //
 // The server is the connection string given as the argument, or libpq's PG* variables without one. The table is
 // temporary. Exit 0 when the balances after each step are the ones expected.
-import { core::args, core::println, std::collections::DynamicArray,
+import { core::env::args, core::println, std::collections::DynamicArray,
          postgres::Config, postgres::Connection, postgres::PgError, postgres::Rows, postgres::column, postgres::pg,
          postgres::TransactionOptions, postgres::IsolationLevel, postgres::AccessMode, postgres::sqlstate::CHECK_VIOLATION };
 

@@ -4,7 +4,7 @@
 // maintenance opens minIdle sessions before any acquire, closes the ones a pool has not needed, and replaces a session
 // the server ended, as acquire's ping does too.
 import { std::collections::DynamicArray, std::concurrent::Channel, std::concurrent::Sender, std::concurrent::Receiver,
-         std::concurrent::Isolate, std::fmt::parse, std::fmt::ParseError, std::random::Rng, std::time::Duration,
+         std::concurrent::Isolate, std::fmt::Parseable, std::fmt::ParseError, std::random::Rng, std::time::Duration,
          std::time::Instant, std::time::monotonicNow, std::time::sleep, postgres::Connection,
          postgres::Config, postgres::Environment, postgres::PgError, postgres::TransactionStatus, postgres::pool::Pool, postgres::pool::PoolOptions, postgres::pool::PoolShare,
          postgres::pool::Lease,
@@ -110,7 +110,7 @@ type resource Worker implements Sendable {
                 case Ok(value: lease): {
                     Lease l = give lease;
                     string n = scalar(c: l.conn(), sql: this.counting);
-                    Result<int32, ParseError> seen = parse::<int32>(s: n);
+                    Result<int32, ParseError> seen = Parseable::<int32>.parse(text: n);
                     match (seen) { case Ok(value: v): { if (v > most) { most = v; } } case Err(error: e): { failed = copy n; } };
                     string slept = scalar(c: l.conn(), sql: "SELECT pg_sleep(0.02)");
                 }
@@ -241,7 +241,7 @@ unsafe fn int32 endedReplacedOnAcquire() {
     sleep(d: Duration.fromMillis(ms: 1100i64));
     Result<Lease, PgError> b = pool.acquire();
     string after = match (give b) { case Ok(value: x): { Lease l = give x; := scalar(c: l.conn(), sql: "SELECT pg_backend_pid()"); } case Err(error: e): e.message(); };
-    Result<int32, ParseError> pid = parse::<int32>(s: after);
+    Result<int32, ParseError> pid = Parseable::<int32>.parse(text: after);
     bool fresh = match (pid) { case Ok(value: v): !after.equals(other: before); case Err(error: e): false; };
     return check(ok: done.equals(other: "t") && fresh,
                  what: "pool: a session the server ended while it sat idle is passed over by acquire's ping (backend ".concat(other: before).concat(other: ", then ").concat(other: after).concat(other: ")"));

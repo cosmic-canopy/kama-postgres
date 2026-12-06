@@ -9,7 +9,7 @@
 //
 // The server is the connection string given as the argument, or libpq's PG* variables without one. Exit 0 when every
 // job ran, and no more than maxSize (2) sessions served them all.
-import { core::args, core::println, std::collections::DynamicArray, std::concurrent::Channel, std::concurrent::Sender,
+import { core::env::args, core::println, std::collections::DynamicArray, std::concurrent::Channel, std::concurrent::Sender,
          std::concurrent::Receiver, std::concurrent::Isolate,
          postgres::Config, postgres::PgError, postgres::Rows, postgres::column, postgres::pg,
          postgres::pool::Pool, postgres::pool::PoolOptions, postgres::pool::PoolShare, postgres::pool::Lease };

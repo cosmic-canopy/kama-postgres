@@ -9,7 +9,7 @@
 // or libpq's PG* variables without one. The table is temporary. The file is in PostgreSQL's own CSV form (a field is
 // quoted only when it has to be, and an empty one is NULL), so the export reads exactly as the file does. Exit 0 when
 // it does.
-import { core::args, core::println, std::fs::File, std::fs::OpenMode, std::fs::readText, std::io::IoError,
+import { core::env::args, core::println, std::fs::File, std::fs::OpenMode, std::fs::readText, std::io::IoError,
          std::io::StringWriter, std::collections::DynamicArray,
          postgres::Config, postgres::Connection, postgres::PgError, postgres::Rows, postgres::column, postgres::pg };
 
@@ -41,7 +41,7 @@ fn uint8 main() {
     StringWriter sink = StringWriter.make();
     Result<Optional<int64>, PgError> exported = conn.copyTo(sql: "copy (select name, qty, supplier from items order by name) to stdout (format csv, header true)", sink: sink);
     match (give exported) { case Ok(value: n): { } case Err(error: e): { println(s: e.message()); return 1; } };
-    string csv = sink.finish();
+    string csv = give sink.finish();
     conn.close();
     println(s: "copied out:");
     println(s: copy csv);

@@ -114,7 +114,7 @@ type resource ServerSide implements ReliableStream, Sendable {
 
     public fn Result<isize, IoError> read(View<uint8> into) {
         isize available = this.inbound.length() - this.inAt;
-        if (available == 0) { return Result::Err(error: IoError.of(kind: IoErrorKind::WouldBlock)); }
+        if (available == 0) { return Result::Err(error: IoError.make(kind: IoErrorKind::WouldBlock)); }
         isize n = available;
         if (n > into.length()) { n = into.length(); }
         isize i = 0;
@@ -533,7 +533,7 @@ type resource FakeServer implements Transport, Sendable {
         isize available = this.toClient.length() - this.readAt;
         if (available == 0) {
             if (this.hungUp) { return Result::Ok(value: 0); }
-            return Result::Err(error: IoError.of(kind: IoErrorKind::WouldBlock));
+            return Result::Err(error: IoError.make(kind: IoErrorKind::WouldBlock));
         }
         isize n = available;
         if (n > this.chunk) { n = this.chunk; }
@@ -548,8 +548,8 @@ type resource FakeServer implements Transport, Sendable {
 
     public unsafe fn Result<isize, IoError> write(ConstView<uint8> bytes) {
         if (this.discarding) { return Result::Ok(value: bytes.length()); }
-        if (this.hungUp) { return Result::Err(error: IoError.of(kind: IoErrorKind::BrokenPipe)); }
-        if (this.blocked()) { return Result::Err(error: IoError.of(kind: IoErrorKind::WouldBlock)); }
+        if (this.hungUp) { return Result::Err(error: IoError.make(kind: IoErrorKind::BrokenPipe)); }
+        if (this.blocked()) { return Result::Err(error: IoError.make(kind: IoErrorKind::WouldBlock)); }
         isize n = bytes.length();
         if (n > this.writeLimit) { n = this.writeLimit; }
         if (this.tlsMode) {
@@ -939,7 +939,7 @@ type resource FakeServer implements Transport, Sendable {
 
     // One reply, changed as the garble says.
     unsafe fn DynamicArray<uint8> damaged(DynamicArray<uint8> unit) {
-        Rng rng = Rng.seeded(seed: this.garble.seedOf());
+        Rng rng = Rng.fromSeed(seed: this.garble.seedOf());
         DynamicArray<uint8> u = give unit;
         isize n = u.length();
         match (this.garble.kindOf()) {

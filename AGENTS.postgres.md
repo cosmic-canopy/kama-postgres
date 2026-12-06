@@ -12,7 +12,7 @@ edit.
   The cstar project reads that file and fixes from it, usually within a session. So do not build a
   workaround you would not want to delete. If a workaround is unavoidable, name it in the entry.
 
-**The package needs kama ≥ 0.9.734**, declared as `"kama"` in every manifest here, and pinned in CI. That is the
+**The package needs kama ≥ 0.9.1073**, declared as `"kama"` in every manifest here, and pinned in CI. That is the
 release it is built and tested with, and the first with everything this package relies on:
 - a non-fatal write to a closed socket;
 - a `Sendable` `TcpStream`;
@@ -45,6 +45,10 @@ release it is built and tested with, and the first with everything this package 
   both sides of it;
 - `kama pkg install` unpacking a registry package on Windows, from an empty store and in any shell (KPG-46, 0.9.734).
   The source builds on 0.9.719, but a Windows user could not install it before 0.9.734.
+- std's renames in v0.9.1073, where no source builds on both it and v0.9.841: `IoError.make`, `DeError.make`,
+  `SocketAddr.make`, `Rng.fromSeed`, `Poller.open()`, `SliceReader.fromText(text:)`, `Parseable::<T>.parse(text:)` (was
+  `std::fmt::parse`), `core::env::env` and `core::env::args`, the `Deserializer` member `duplicateKey`, `give` on a
+  consuming call (`join()`, a `StringWriter`'s `finish()`), and no constant starting with `_` (`RECORD_ARRAY`).
 
 ## What is true here and nowhere else
 
@@ -66,9 +70,9 @@ release it is built and tested with, and the first with everything this package 
   - TLS comes from the sibling package `@kama/tls` (`../kama-tls`), which vendors Mbed TLS. That is the only native
     code in the dependency tree today.
   What postgres needs from TLS that the package lacks is added THERE, with its own tests, not worked around here.
-  - All three manifests (root, `tests/unit`, `tests/integration`) take it from the registry (`"version": "^0.1.7"`),
-    pinned by their `kama.lock`, so CI and a consumer build the published bytes. 0.1.7 is the floor because it is the
-    first that builds on Windows (0.1.6 was the first on kama 0.9.707 and later). (0.1.3 was the first whose `TlsError` is `Sendable`, which `PgError`,
+  - All three manifests (root, `tests/unit`, `tests/integration`) take it from the registry (`"version": "^0.1.9"`),
+    pinned by their `kama.lock`, so CI and a consumer build the published bytes. 0.1.9 is the floor because it is the
+    first that builds on kama 0.9.1073 (0.1.7 was the first on Windows, 0.1.6 the first on kama 0.9.707 and later). (0.1.3 was the first whose `TlsError` is `Sendable`, which `PgError`,
     which carries one, must be.)
   - To develop against an unpublished change in `../kama-tls`, give each manifest a `kama.local.json` (gitignored,
     never published) with `"overrides": { "@kama/tls": { "path": "<relative path to kama-tls>" } }`, then

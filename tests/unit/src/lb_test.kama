@@ -19,7 +19,7 @@ type resource NodeDialer implements Dialer, Sendable {
         string node = "node1";
         if (target.port().equals(other: "5433")) { node = "node2"; }
         if (target.port().equals(other: "5434")) { node = "node3"; }
-        if (this.firstTwoDown && !node.equals(other: "node3")) { return Result::Err(error: IoError.of(kind: IoErrorKind::ConnectionRefused)); }
+        if (this.firstTwoDown && !node.equals(other: "node3")) { return Result::Err(error: IoError.make(kind: IoErrorKind::ConnectionRefused)); }
         DynamicArray<Step> steps = DynamicArray.empty();
         steps.add(item: Step::Send(bytes: welcomeOf(name: node, reports: true)));
         Owned<Transport> server = new FakeServer.make(steps: give steps, chunk: 64, writeLimit: 64);

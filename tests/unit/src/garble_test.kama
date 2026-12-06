@@ -10,8 +10,8 @@
 //
 // PGTEST_GARBLE_SEEDS=N runs N seeds instead of one, and PGTEST_GARBLE_TRACE=1 prints each case before it runs, which
 // names the one a panic ended.
-import { core::env, core::println, std::collections::DynamicArray, std::memory::Owned, std::time::Duration,
-         std::fmt::parse as parseNumber, std::fmt::ParseError,
+import { core::env::env, core::println, std::collections::DynamicArray, std::memory::Owned, std::time::Duration,
+         std::fmt::Parseable, std::fmt::ParseError,
          std::concurrent::Channel, std::concurrent::Sender, std::concurrent::Receiver, std::concurrent::RecvError,
          tls::TlsConfig,
          postgres::Connection, postgres::Config, postgres::Environment, postgres::PgError, postgres::Rows, postgres::Query,
@@ -486,7 +486,7 @@ unsafe fn isize repliesOf(isize e, ref string broken) {
 unsafe fn isize seedCount() {
     Optional<string> v = env(name: "PGTEST_GARBLE_SEEDS");
     string text = match (give v) { case Some(value: s): give s; case None: "1"; };
-    Result<int32, ParseError> n = parseNumber::<int32>(s: text);
+    Result<int32, ParseError> n = Parseable::<int32>.parse(text: text);
     return match (n) { case Ok(value: k): cast<isize>(k); case Err(error: e): 1; };
 }
 

@@ -1,14 +1,14 @@
 {
   "name": "@kama/postgres",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "license": "MIT OR Apache-2.0",
   "description": "PostgreSQL client in kama: the v3 wire protocol, libpq's connection rules, TLS, COPY, pipelining and a statement cache",
   "repository": "https://github.com/cosmic-canopy/kama-postgres",
   "keywords": ["postgresql", "database", "sql", "libpq", "client"],
   "kind": "library",
-  "kama": ">=0.9.734",
+  "kama": ">=0.9.1073",
   "dependencies": {
-    "@kama/tls": { "version": "^0.1.7" }
+    "@kama/tls": { "version": "^0.1.9" }
   },
   "publish": {
     "exclude": [

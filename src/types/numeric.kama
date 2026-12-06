@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::fmt::parse, std::fmt::ParseError,
+import { std::collections::DynamicArray, std::collections::ConstView, std::fmt::Parseable, std::fmt::ParseError,
          std::memory::Owned,
          postgres::types::DecodeError, postgres::types::FORMAT_BINARY, postgres::types::utf8Text };
 export { Numeric, decodeNumeric, encodeNumeric };
@@ -70,7 +70,7 @@ type resource Numeric implements Formattable, Serializable, Deserializable<This>
         if (this.sign == SIGN_PLUS_INFINITY) { return 1.0 / 0.0; }
         if (this.sign == SIGN_MINUS_INFINITY) { return -1.0 / 0.0; }
         string text = this.text();
-        Result<float64, ParseError> v = parse::<float64>(s: text);
+        Result<float64, ParseError> v = Parseable::<float64>.parse(text: text);
         return match (v) { case Ok(value: x): x; case Err(error: e): 0.0; };
     }
 
@@ -126,11 +126,11 @@ type resource Numeric implements Formattable, Serializable, Deserializable<This>
     }
     public ctor Result<Numeric, Owned<Error>> deserialize(Deserializer r) {
         string text = r.readString();
-        if (r.failed()) { return Result::Err(error: DeError.of(kind: r.errorKind())); }
+        if (r.failed()) { return Result::Err(error: DeError.make(kind: r.errorKind())); }
         Result<Numeric, DecodeError> v = Numeric.parse(text: text);
         return match (give v) {
             case Ok(value: x): Result::Ok(value: give x);
-            case Err(error: pe): { r.failWith(kind: DeErrorKind::Malformed); return Result::Err(error: DeError.of(kind: DeErrorKind::Malformed)); }
+            case Err(error: pe): { r.failWith(kind: DeErrorKind::Malformed); return Result::Err(error: DeError.make(kind: DeErrorKind::Malformed)); }
         };
     }
 

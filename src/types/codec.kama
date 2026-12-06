@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::fmt::parse, std::fmt::ParseError,
+import { std::collections::DynamicArray, std::collections::ConstView, std::fmt::Parseable, std::fmt::ParseError,
          std::encoding::utf8::decode, std::encoding::utf8::Utf8Error, std::encoding::hex::encode as hexEncode,
          std::uuid::Uuid, std::uuid::UuidError };
 export { DecodeError, FORMAT_TEXT, FORMAT_BINARY,
@@ -91,7 +91,7 @@ unsafe fn Result<int16, DecodeError> decodeInt2(int16 format, ConstView<uint8> r
     }
     Result<string, DecodeError> t = utf8Text(raw: raw);
     string text = match (give t) { case Ok(value: s): give s; case Err(error: e): { return Result::Err(error: give e); } };
-    Result<int16, ParseError> v = parse::<int16>(s: text);
+    Result<int16, ParseError> v = Parseable::<int16>.parse(text: text);
     return match (v) { case Ok(value: x): Result::Ok(value: x); case Err(error: e): Result::Err(error: DecodeError::BadText(type: "int2", text: copy text)); };
 }
 
@@ -102,7 +102,7 @@ unsafe fn Result<int32, DecodeError> decodeInt4(int16 format, ConstView<uint8> r
     }
     Result<string, DecodeError> t = utf8Text(raw: raw);
     string text = match (give t) { case Ok(value: s): give s; case Err(error: e): { return Result::Err(error: give e); } };
-    Result<int32, ParseError> v = parse::<int32>(s: text);
+    Result<int32, ParseError> v = Parseable::<int32>.parse(text: text);
     return match (v) { case Ok(value: x): Result::Ok(value: x); case Err(error: e): Result::Err(error: DecodeError::BadText(type: "int4", text: copy text)); };
 }
 
@@ -113,7 +113,7 @@ unsafe fn Result<int64, DecodeError> decodeInt8(int16 format, ConstView<uint8> r
     }
     Result<string, DecodeError> t = utf8Text(raw: raw);
     string text = match (give t) { case Ok(value: s): give s; case Err(error: e): { return Result::Err(error: give e); } };
-    Result<int64, ParseError> v = parse::<int64>(s: text);
+    Result<int64, ParseError> v = Parseable::<int64>.parse(text: text);
     return match (v) { case Ok(value: x): Result::Ok(value: x); case Err(error: e): Result::Err(error: DecodeError::BadText(type: "int8", text: copy text)); };
 }
 
@@ -124,7 +124,7 @@ unsafe fn Result<uint32, DecodeError> decodeOid(int16 format, ConstView<uint8> r
     }
     Result<string, DecodeError> t = utf8Text(raw: raw);
     string text = match (give t) { case Ok(value: s): give s; case Err(error: e): { return Result::Err(error: give e); } };
-    Result<uint32, ParseError> v = parse::<uint32>(s: text);
+    Result<uint32, ParseError> v = Parseable::<uint32>.parse(text: text);
     return match (v) { case Ok(value: x): Result::Ok(value: x); case Err(error: e): Result::Err(error: DecodeError::BadText(type: "oid", text: copy text)); };
 }
 
@@ -141,7 +141,7 @@ fn void encodeOid(ref DynamicArray<uint8> to, uint32 v) { putBigEndian(to: ref t
 unsafe fn Result<float64, DecodeError> floatText(ConstView<uint8> raw, const ref string type) {
     Result<string, DecodeError> t = utf8Text(raw: raw);
     string text = match (give t) { case Ok(value: s): give s; case Err(error: e): { return Result::Err(error: give e); } };
-    Result<float64, ParseError> v = parse::<float64>(s: text);
+    Result<float64, ParseError> v = Parseable::<float64>.parse(text: text);
     return match (v) {
         // KPG-43: std's parse takes the C library's NaN, 7fffffffffffffff on Windows. The canonical quiet NaN,
         // 7ff8000000000000, is the same wherever the client runs.

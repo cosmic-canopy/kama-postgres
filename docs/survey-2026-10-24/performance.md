@@ -6,7 +6,7 @@
 
 # @kama/postgres hot-path performance review
 
-This was a read-only review: no edits, no builds, no servers touched. The repo has no benchmarks, so every impact figure below is an estimate from reading the code, not a measurement. Paths are relative to `/Users/matt/Documents/kama-postgres/` unless shown absolute. I also read the kama std and runtime in `/Users/matt/Documents/cstar` and `@kama/tls` in `/Users/matt/Documents/kama-tls`.
+This was a read-only review: no edits, no builds, no servers touched. The repo has no benchmarks, so every impact figure below is an estimate from reading the code, not a measurement. Paths are relative to this repository unless a project is named. I also read kama's std and runtime and `@kama/tls`.
 
 ## 1. Read path
 
@@ -49,14 +49,14 @@ This was a read-only review: no edits, no builds, no servers touched. The repo h
   - an O(c²) duplicate-name check (`:561-569`);
   - every label copied (`:572`), and copied again for each `field()` call (`:349`);
   - every column decoded, whether or not `T` reads it;
-  - the derived deserializer matches each key with a chain of `kama_string__equals` (`/Users/matt/Documents/cstar/src/kama.cemit.cpp:38045-38064`), so matching is O(c·f) per row.
+  - the derived deserializer matches each key with a chain of `kama_string__equals` (kama's `src/kama.cemit.cpp:38045-38064`), so matching is O(c·f) per row.
 
 ## 2. Write path
 
 **Message builders**
 - Every message with a string allocates a scratch `MessageWriter body` and copies twice: into the body, then into the outbox. This covers Parse, Bind, Execute, Describe, Query and CopyFail (`src/protocol/frontend.kama:63, 122, 133, 155, 196, 207, 223`).
 - `putBytes` is a byte loop (`buffer.kama:136-139`), and `putCString` scans for NUL before copying (`:143-148`).
-- Std already has `DynamicArray.addAll` (one growth plus one memcpy, `/Users/matt/Documents/cstar/lib/std/collections/dynamic_array.kama:159`). The package never uses it.
+- Std already has `DynamicArray.addAll` (one growth plus one memcpy, kama's `lib/std/collections/dynamic_array.kama:159`). The package never uses it.
 
 **Parameters (`src/query.kama`)**
 - `Query.add` allocates a `ParamSerializer` with 3 arrays per parameter. String parameters are copied at `:142`, again in `scalarText` (`:287`), then byte-wise into `BindValues.data` (`frontend.kama:41-47`), then byte-wise into the outbox.
@@ -75,7 +75,7 @@ This was a read-only review: no edits, no builds, no servers touched. The repo h
 - `lookup` hashes the SQL 3 times (`contains`, `getRef`, `getRefMut`). It also removes and re-inserts a `SortedMap` node and copies the SQL into that node (`copy sql`).
 - `describe` then calls `entry(sql:)` 3 more times (3 more hashes) and copies the SQL into `cachedSql`.
 - That is 6 hashes, 2 SQL copies and a tree remove/insert per execution.
-- String hashing is FNV-1a, byte-serial (`/Users/matt/Documents/cstar/lib/std/collections/hasher.kama:3-4`).
+- String hashing is FNV-1a, byte-serial (kama's `lib/std/collections/hasher.kama:3-4`).
 - Batches look each item up twice (`:1349` and `:1199`), so 9 hashes per item.
 
 **Column descriptions copied 3–4 times per query**
@@ -87,7 +87,7 @@ This was a read-only review: no edits, no builds, no servers touched. The repo h
 
 **Waits and syscalls**
 - Each socket has its own `Poller` (one extra kqueue or epoll fd). Interest is re-registered only when it changes (`src/transport.kama:113-129`).
-- On Linux, changing interest costs 2 syscalls: ADD fails, then MOD (`/Users/matt/Documents/cstar/include/kama_os.h:3435-3437`). It happens on Read↔ReadWrite flips when a write blocks.
+- On Linux, changing interest costs 2 syscalls: ADD fails, then MOD (kama's `include/kama_os.h:3435-3437`). It happens on Read↔ReadWrite flips when a write blocks.
 - `fill` reads before it waits (`wire.kama:312-335`). After a request, the first read almost always returns EAGAIN.
 - **A cached query on TCP costs about 4 syscalls:** write, read (EAGAIN), kevent/epoll_wait, read. libpq does send, poll, recv: 3. Follow-up messages already in the buffer cost no syscalls.
 - `remainingMs` reads the clock only when a deadline is set. Clock reads are vDSO calls, not syscalls.
@@ -96,7 +96,7 @@ This was a read-only review: no edits, no builds, no servers touched. The repo h
 - The same syscall count, plus copies, because of the memory BIO:
   - in: socket → `scratch` (17 KiB) → ktls in-buffer (memcpy) → Mbed TLS record (memcpy) → decrypt → Wire;
   - out: Mbed TLS → ktls out-buffer (memcpy) → `scratch` (memcpy) → send;
-  - `/Users/matt/Documents/kama-tls/csrc/ktls.c:936-982`, `src/stream.kama:403-433`.
+  - `@kama/tls`'s `csrc/ktls.c:936-982`, `src/stream.kama:403-433`.
 - `engine.write` takes at most one record per call, so one send per ≤17 KiB.
 - Mbed TLS AES-GCM throughput relative to OpenSSL is unmeasured here.
 
@@ -145,7 +145,7 @@ This was a read-only review: no edits, no builds, no servers touched. The repo h
 
 ## 8. Benchmarks
 
-None. There is no `bench/` and nothing in `tools/`, and grepping for bench, throughput or allocation finds only comments. Nothing measures throughput or allocations. cstar has a containerized cross-language harness with a checksum fairness gate (`/Users/matt/Documents/cstar/bench/README.md`) that would make a good model.
+None. There is no `bench/` and nothing in `tools/`, and grepping for bench, throughput or allocation finds only comments. Nothing measures throughput or allocations. kama has a containerized cross-language harness with a checksum fairness gate (kama's `bench/README.md`) that would make a good model.
 
 ---
 
@@ -227,7 +227,7 @@ None. There is no `bench/` and nothing in `tools/`, and grepping for bench, thro
   - `bench/{go-pgx,rust-tokio-postgres,python-asyncpg,csharp-npgsql,c-libpq}/`;
   - `bench/workloads.json` (SQL, schemas, sizes);
   - `bench/run`, which drives `tools/pg.sh` (postgres:17, one fixed config) and writes `bench/results/<date>.json` plus a report.
-- Use cstar's fairness gate: each driver prints a checksum of every value it decoded, and they must all agree.
+- Use kama's fairness gate: each driver prints a checksum of every value it decoded, and they must all agree.
 
 **Comparators**
 - pgx v5 with pgxpool;
@@ -274,11 +274,11 @@ Run 1, 2, 3 and 9 again over a Unix socket and over TLS 1.3.
 
 **What kama and std need**
 - **Timers:** `std::time::monotonicNow`, `Instant` and `Duration` exist, at nanosecond resolution. Enough.
-- **Allocation counts:** `@globalAllocator` exists (a resource implementing `GlobalHeap`, `/Users/matt/Documents/cstar/docs/KEYWORDS.md:130`). With `std::concurrent::Atomic<uint64>` counters it could count allocations and bytes, if a `GlobalHeap` can forward to the platform allocator. Verify that first; if it cannot, it is a KAMA_GAPS entry (or ask for a runtime `KAMA_ALLOC_STATS` counter).
+- **Allocation counts:** `@globalAllocator` exists (a resource implementing `GlobalHeap`, kama's `docs/KEYWORDS.md:130`). With `std::concurrent::Atomic<uint64>` counters it could count allocations and bytes, if a `GlobalHeap` can forward to the platform allocator. Verify that first; if it cannot, it is a KAMA_GAPS entry (or ask for a runtime `KAMA_ALLOC_STATS` counter).
 - **CPU time:** std has no `getrusage` or thread CPU clock. That is a gap. Meanwhile use an `extern fn getrusage` in the bench program, or `perf stat` / `/usr/bin/time` from outside.
 - **Concurrency:** `spawn` isolates, channels as a start barrier, and `Pool.share`/`join`. These exist.
 - **Percentiles:** `sortUnstable` exists, or write a small histogram in the bench program.
 - **Syscall counts:** external tools only.
-- kama 0.9.738's fiber scheduler (`/Users/matt/Documents/cstar/include/kama_sched.h`) may later let one event loop replace the per-connection poller. A tokio-style async comparison would need it.
+- kama 0.9.738's fiber scheduler (kama's `include/kama_sched.h`) may later let one event loop replace the per-connection poller. A tokio-style async comparison would need it.
 
-**Main files:** `src/wire/wire.kama`, `src/protocol/buffer.kama`, `src/protocol/backend.kama`, `src/protocol/frontend.kama`, `src/connection.kama`, `src/decode.kama`, `src/query.kama`, `src/session/cache.kama`, `src/session/reset.kama`, `src/pool/pool.kama`, `src/transport.kama`, `src/secure/transport.kama`, all under `/Users/matt/Documents/kama-postgres/`.
+**Main files:** `src/wire/wire.kama`, `src/protocol/buffer.kama`, `src/protocol/backend.kama`, `src/protocol/frontend.kama`, `src/connection.kama`, `src/decode.kama`, `src/query.kama`, `src/session/cache.kama`, `src/session/reset.kama`, `src/pool/pool.kama`, `src/transport.kama`, `src/secure/transport.kama`.

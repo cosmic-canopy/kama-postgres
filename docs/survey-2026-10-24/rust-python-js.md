@@ -5,13 +5,13 @@
 > peer's repository at that tag. The clones were in a session scratchpad and are gone: clone the tag again to check
 > a claim. "Not found" means searched for and not seen, not proven absent.
 
-**How this was done.** Each repo is shallow-cloned at its release tag under `/private/tmp/claude-501/-Users-matt-Documents-kama-postgres/9994f9da-ade0-4d53-827e-21d80ca45c09/scratchpad/peers/`:
+**How this was done.** Each repo is shallow-cloned at its release tag into a scratch `peers/` directory:
 - the five drivers: `rust-postgres`, `sqlx`, `asyncpg`, `psycopg`, `psycopg-pool`, `postgresjs`;
 - `py-pgproto`, asyncpg's codec submodule, at its pinned commit;
 - the two benchmark harnesses: `pgbench` (MagicStack) and `postgres-benchmarks` (porsager);
 - the asyncpg 2023 benchmark gist, saved as `../peers-data/asyncpg-gist/gist.json`.
 
-The `libpq`, `npgsql`, `pgjdbc`, `pglogrepl` and `pgx` directories were already there and are not mine. Nothing was built or run, and nothing in /Users/matt/Documents was touched. Paths below are relative to each repo. Four read-only sub-agents surveyed most axes; I read the benchmarks myself. I re-checked every claim marked "verified" against the source.
+The `libpq`, `npgsql`, `pgjdbc`, `pglogrepl` and `pgx` directories were already there and are not mine. Nothing was built or run, and no other repository was touched. Paths below are relative to each repo. Four read-only sub-agents surveyed most axes; I read the benchmarks myself. I re-checked every claim marked "verified" against the source.
 
 ---
 

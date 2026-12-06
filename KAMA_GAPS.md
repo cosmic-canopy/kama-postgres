@@ -1,14 +1,14 @@
 # Gaps found in kama, from building @kama/postgres (and @kama/tls)
 
 Found while planning the official PostgreSQL client and the TLS package it depends on (`../kama-tls`).
-It is written **for the cstar project**: each entry is reduced to the smallest program or file that shows
+It is written **for the kama project**: each entry is reduced to the smallest program or file that shows
 it. Every entry with a repro was **run** on the version named. Nothing is inferred from reading the
-spec. An entry that is an absence cites the cstar files that show it instead. This file is excluded from
+spec. An entry that is an absence cites the kama files that show it instead. This file is excluded from
 the published package, as it is in `@kama/sodium`.
 
 **Current compiler:** `kama 0.9.734`, the release (`v0.9.734`, from GitHub, checksum verified). KPG-46 was re-run on it,
 the first release with its fix, with the repro as filed, before it moved to FIXED. KPG-47 and KPG-48, both absences,
-were filed against cstar's build `0.9.738+gc39356bf` (2026-10-25), and KPG-49 against `0.9.741+g411f982c` (2026-10-26). Earlier rounds: `0.9.719` (KPG-42 to
+were filed against kama's build `0.9.738+gc39356bf` (2026-10-25), and KPG-49 against `0.9.741+g411f982c` (2026-10-26). Earlier rounds: `0.9.719` (KPG-42 to
 KPG-46 filed, on Windows), `0.9.690` (KPG-41 re-run on it and on `v0.9.679`, the first release with its fix),
 `0.9.673` (KPG-39 and KPG-40 verified, KPG-41 filed; still failing on `0.9.675`), `0.9.667` (KPG-33 to KPG-38
 verified, KPG-39 and KPG-40 filed), `0.9.523` (KPG-31 and KPG-32
@@ -77,14 +77,14 @@ fn uint8 main() {
 On both 0.9.719 builds:
 
 ```
-homeDirectory():               C:\Users\Matt
-currentUser().homeDirectory(): C:\Users\Matt
-the APPDATA variable:          C:\Users\Matt\AppData\Roaming
+homeDirectory():               C:\Users\<user>
+currentUser().homeDirectory(): C:\Users\<user>
+the APPDATA variable:          C:\Users\<user>\AppData\Roaming
 ```
 
 Run again with `APPDATA='C:\elsewhere'`, the last line follows the variable: `C:\elsewhere`. Windows' own answer does
 not. With the variable changed the same way, `powershell -Command "[Environment]::GetFolderPath('ApplicationData')"`
-still prints `C:\Users\Matt\AppData\Roaming`.
+still prints `C:\Users\<user>\AppData\Roaming`.
 
 **What other languages give:**
 - .NET: `Environment.GetFolderPath(SpecialFolder.ApplicationData)`, which asks the shell.
@@ -251,7 +251,7 @@ this is a case where it does not.
 
 ### KPG-47 · MED · std::time has no time zones, so a client cannot show an instant in the session's TimeZone — OPEN
 
-Found in the phase 10 triage (2026-10-25), on cstar's build `0.9.738+gc39356bf`. An absence, so the evidence is std's
+Found in the phase 10 triage (2026-10-25), on kama's build `0.9.738+gc39356bf`. An absence, so the evidence is std's
 files rather than a repro:
 - `lib/std/time/` holds `calendar.kama` (`export { Date, Weekday, TimeError };`) and `time.kama`
   (`export { Duration, Instant, Timestamp, monotonicNow, unixNow, sleep };`), and nothing else.
@@ -436,7 +436,7 @@ something else has put it into their store. A consumer of this package on Window
 
 ### KPG-41 · HIGH · On macOS, a release build that uses `std::process::Command` beside `std::concurrent` fails in the C compiler — FIXED in 0.9.679
 
-Fixed in cstar's 0.9.677 (`fce00971`), first released in v0.9.679: `kama_os.h`'s `read`, `write` and `close` carry
+Fixed in kama's 0.9.677 (`fce00971`), first released in v0.9.679: `kama_os.h`'s `read`, `write` and `close` carry
 macOS's asm label, as `pread`/`pwrite` already did, so `<unistd.h>` may follow it. Verified with the repro below (checksums
 checked):
 - on v0.9.679, as filed: `kama build c3.kama --release` builds, and the program prints `made`;
@@ -503,7 +503,7 @@ gate and the twin, and run the leg in release like the TLS one.
 
 ### KPG-40 · LOW · Is a window inside a window, through a view's `ref` accessor, intended? — ANSWERED: yes; its defect FIXED in 0.9.673
 
-**cstar's answer:** intended. `borrow tx.conn().transaction() as inner` stays, and there is no mint on the view
+**kama's answer:** intended. `borrow tx.conn().transaction() as inner` stays, and there is no mint on the view
 (`@viewable … for view`), which would be a second spelling of the same nesting.
 - Opening a window through the enclosing window's alias is a reborrow, not a second name for the storage. The inner
   window freezes `tx` for its block, so only one of `tx` and `inner` is usable at a time, and the windows close inside
@@ -511,7 +511,7 @@ gate and the twin, and run the leg in release like the TLS one.
 - What SPEC refuses (`xfail/borrow_nested_same_place`) is a second window from the same root, where both names stay
   live: `borrow c.transaction() as t2` inside `tx` is refused ("two mutable views of one buffer").
 
-**The defect it turned up, fixed in the 0.9.673 release** (cstar's 0.9.672; no 0.9.672 was tagged).
+**The defect it turned up, fixed in the 0.9.673 release** (kama's 0.9.672; no 0.9.672 was tagged).
 - On 0.9.667 to 0.9.671 the inner window did not freeze `tx`, so `tx.conn().leave()` inside the savepoint was accepted,
   and the outer transaction could be committed from inside it. More widely, a window minted on a call that returns a
   place froze nothing: `borrow h.items().viewMut() as v { h.items().add(…); }` was a use-after-free in safe code.
@@ -568,11 +568,11 @@ fn int32 main() {
   (Wrong before 0.9.673: see the defect above.)
 - **If it should be refused,** the alternative we would follow is a mint on the view itself (a `@viewable` contract
   `for view`), so nesting reads `borrow tx.transaction() as inner`. Say which, and we will change before 0.3.0.
-  (cstar: do not.)
+  (kama: do not.)
 
 ### KPG-39 · HIGH · Importing std's JSON made `Optional<int64>` (and `uint64`, `float64`) not `Sendable` — FIXED in 0.9.673
 
-Fixed in cstar's 0.9.669, first released in v0.9.673: "a generic instance named by an imported module … is judged
+Fixed in kama's 0.9.669, first released in v0.9.673: "a generic instance named by an imported module … is judged
 against every conformance". Verified on v0.9.673 (checksum checked):
 - The repro below (the `Chunk` enum, with the `JsonNumber` import) builds. A `Sendable` resource holding
   `Optional<int64>`, `Optional<uint64>` and `Optional<float64>` builds too.
@@ -872,7 +872,7 @@ libsodium has no TLS: a C TLS stack behind a `ReliableStream` wrapper…", and
 
 ### KPG-8 · LOW · No generic methods, so `row.get::<T>(…)` cannot be written — NON-GOAL
 
-**Status:** closed by cstar (`98338df7`): generic methods stay a non-goal. `column::<T>(row:, index:)` is
+**Status:** closed by kama (`98338df7`): generic methods stay a non-goal. `column::<T>(row:, index:)` is
 the idiom, because a method form beside it would be two ways to do one thing. It still parses as an
 error on 0.9.477 (`unexpected <, expecting (`), as intended. This package's public API is the free
 functions `column::<T>(rows:, row:, index:)`, `columnOpt::<T>(…)` and `rowAs::<T>(rows:, row:)`, bounded on

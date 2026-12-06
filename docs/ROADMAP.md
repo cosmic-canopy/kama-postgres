@@ -350,7 +350,7 @@ The maintainer took each question with a recommendation in front of them.
      connection whose reset failed, without the round trip.
    - It is measured before and after, in phase 10's S12.
 7. **Concurrency waits for kama's fibers.**
-   - In cstar's design, the switch and the scheduler shipped in 0.9.737–0.9.738.
+   - In kama's design, the switch and the scheduler shipped in 0.9.737–0.9.738.
    - Still open: `spawn fiber`, sockets that park on a fiber, and channels that know fibers.
    - Once they land, a blocking connection on a fiber may already be the asynchronous API.
    - Until then, the explicit pipeline and `Batch` stay, and nothing multiplexes across isolates.
@@ -368,7 +368,7 @@ The maintainer took each question with a recommendation in front of them.
      - `krbsrvname`, `gsslib` and `gssdelegation`, which phase 13 honours;
      - `oauth_*`, which phase 11 honours.
    - The rule's text names them.
-10. **An API reference.** kama has no generator, so KPG-48 asks cstar for one. Meanwhile, phase 10 writes a published
+10. **An API reference.** kama has no generator, so KPG-48 asks kama for one. Meanwhile, phase 10 writes a published
     `GUIDE.md`.
 
 Three more, from the same session:
@@ -394,7 +394,7 @@ Three more, from the same session:
       styles checked when a value is read, as psycopg checks IntervalStyle. The read fails clearly and the session
       stays open; here only `simpleQuery` gives dates as text.
 - **Queries checked against a database at build time (sqlx's `query!`) are dropped.** kama's comptime is
-  "deterministic and effect-free: no I/O" (cstar's SPEC).
+  "deterministic and effect-free: no I/O" (kama's SPEC).
 
 ### Where each gap went
 
@@ -498,7 +498,7 @@ departure from upstream libpq or a reference, with its evidence.
   - The baseline is recorded here.
 - **S7: the replay gate.**
   - First, a probe: a `@globalAllocator` that forwards to `extern` malloc, realloc and free, counting with
-    `Atomic<uint64>` (cstar's SPEC, "Global allocator"). If kama refuses it, that is a gap.
+    `Atomic<uint64>` (kama's SPEC, "Global allocator"). If kama refuses it, that is a gap.
   - `bench/replay/` is a program of its own, since a program has one allocator. It runs `connectOver` over a recorded
     stream.
   - The stream is recorded by a record mode in `socket_test`'s relay, as `kp_trust` in plaintext, since SCRAM's nonces
@@ -529,7 +529,7 @@ departure from upstream libpq or a reference, with its evidence.
   - It comes last, because phase 11's after-release hook is designed around it.
 - **S13: the comparators.**
   - pgx, tokio-postgres, asyncpg, Npgsql and libpq, in `bench/<lang>/`.
-  - cstar's checksum fairness gate.
+  - kama's checksum fairness gate.
   - A Linux script that pins the cores.
   - The README's numbers. **0.5.0.**
 
@@ -569,9 +569,8 @@ a string from bytes already validated, the double `epoll_ctl`, and std's types r
 - Mutations in `tools/mutations/p10-s1.json`: 16 unit, 3 integration.
 
 **S1: where to start.** Read on 2026-10-25 at `c58353a`, against the pinned REL_18 sources (`c45ba888`).
-- **The gate on the Mac:** `KAMA=../cstar/out/Darwin-arm64/kama tools/test.sh`, and the same `KAMA` for
-  `tools/test-integration.sh`, under podman (`podman-machine-default`). `kama` is not on the PATH, and `~/.kama/bin/kama`
-  is 0.9.440, too old. CI pins 0.9.734, and the cstar build is 0.9.738. S0's gate passed on it in about five minutes.
+- **The gate on macOS:** `KAMA=<kama> tools/test.sh` with a dev build, and the same `KAMA` for
+  `tools/test-integration.sh`, under podman. CI pins 0.9.734, and kama's dev build is 0.9.738. S0's gate passed on it in about five minutes.
 - **Item 2, DateStyle.**
   - `Config.buildStartup` (`src/config.kama`) follows libpq's `build_startup_packet`: user, database, options,
     application_name, client_encoding, then `datestyle`, `timezone` and `geqo` from PGDATESTYLE, PGTZ and PGGEQO
@@ -632,8 +631,7 @@ maintainer's word). Each step's mutations go in `tools/mutations/p9-sN.json`.
 **Decisions:**
 - **The server on Windows is EDB's binaries zip**, unpacked by `tools/pg.sh` into `out/`, the same locally and on CI's
   `windows-latest`.
-  - No podman: on Windows it runs Linux containers in a WSL2 VM, which this machine lacks and GitHub's Windows runners
-    cannot run.
+  - No podman: on Windows it runs Linux containers in a WSL2 VM, which GitHub's Windows runners cannot run.
   - A server in a VM could not be reached by a Unix-domain socket.
   - The zip's own `psql.exe` is a Windows libpq to ask the WIN32 cases of.
 - **One version on Windows: 18, moving to 19 at GA.** 19 is at rc1, and EDB has no Windows zip of it. The 14–19
@@ -790,7 +788,7 @@ maintainer's word). Each step's mutations go in `tools/mutations/p9-sN.json`.
   - **`tools/ci-annotate.sh`:** each test step now tees its output, and a failure turns its last 60 lines into an
     annotation, which the public check-runs API serves.
   - **The second run** (`bed1a36`) showed the cause: kama's `pkg install` cannot unpack a registry package on Windows
-    (KPG-46, HIGH). This machine never met it, since its store already held `@kama/tls`.
+    (KPG-46, HIGH). A machine whose store already held `@kama/tls` never met it.
   - **`tools/seed-kama-store.sh`** is the workaround, a step in both Windows jobs. It puts each locked package into
     kama's store, checked against the lock's integrity hash, byte-identical to kama's own entry.
   - **kama 0.9.734 fixed KPG-46** (2026-10-24, `f0a0cc86`). The repro as filed passes on its release under every tar.
@@ -812,14 +810,13 @@ maintainer's word). Each step's mutations go in `tools/mutations/p9-sN.json`.
   - **Left for the Mac, before the tag:**
     - `tools/mutations/p9-s1-unix.json`, the two mutations of the Unix half (`isAbsolutePath`, `keepalives_count`).
       A mutation compiled out on Windows cannot fail there.
-    - `kama check kama.json` with cstar's newest build, as the registry checks a publish with it. Here `../kama` at
+    - `kama check kama.json` with kama's newest build, as the registry checks a publish with it. kama's dev build at
       0.9.734 checks every manifest clean.
     - `tools/test-integration.sh` under podman, since phase 9 changed `pg.sh` and `00-setup.sh`. CI ran the container
       path on Linux under docker, green.
 
-**How the gate runs here** (Git Bash):
-- `PATH=/c/msys64/ucrt64/bin:$PATH KAMA=../kama/out/UCRT64-x86_64/kama.exe tools/test.sh`. msys2's UCRT64 gives clang
-  and python3. Git Bash's own `python3` is the Microsoft Store's stub, which the scripts pass over.
+**How the gate runs on Windows** (Git Bash):
+- `KAMA=<kama.exe> tools/test.sh`, with msys2's UCRT64 `bin` first on the PATH: it gives clang and python3. Git Bash's own `python3` is the Microsoft Store's stub, which the scripts pass over.
 - The same, with `KAMA` set to the v0.9.734 bundled-zig release, is CI's compiler.
 
 ## Phase 8, planned
@@ -1097,14 +1094,14 @@ it fail.
       In both, a mutation is caught when the run exits other than 0 and printed the `expect` text.
   - **Mutations:** `tools/mutations/s6.json`, 8 for the examples and 3 for the README check. All are caught.
 - **The port to kama 0.9.719, done (2026-10-22).** kama tagged v0.9.707 and v0.9.719 after S6. The registry checks a
-  publish with cstar's newest build, so a 0.3.0 left on 0.9.690 could not publish: `kama check` found 74 errors on
+  publish with kama's newest build, so a 0.3.0 left on 0.9.690 could not publish: `kama check` found 74 errors on
   0.9.719, in this package and in `@kama/tls` 0.1.4. @kama/redis met the same wall (its KRD-16).
   - **The floor is `>=0.9.719`**, the first tag with KR-230. No source builds on both sides of KR-230. `@kama/tls` is
     `^0.1.6`, the first that builds on 0.9.707. All three locks pin 0.1.6, as the examples' already did.
   - **KR-230 removed `std::net::Ready`**, which `Transport.wait` returned. It now returns `postgres::Ready`, the
     package's own type, with the same shape, so a consumer's `Transport` changes only its import. This was decided
     with the maintainer on 2026-10-22: @kama/redis's KRD-16 plans the same, and tokio kept its own `Ready` when mio 0.7
-    removed mio's. cstar's ruling (ROADMAP_DETAIL §6) said nothing of downstream contracts.
+    removed mio's. kama's ruling (ROADMAP_DETAIL §6) said nothing of downstream contracts.
   - **`TcpTransport` and `UnixTransport` share a `Waiter`:** a `Poller`, a one-event `Events`, and the interest last
     registered. Each registration is now a system call (epoll_ctl, kevent), so it registers again only when the
     interest changes.
@@ -1173,8 +1170,8 @@ it fail.
   - Write what is decided into a phase plan, as phases 8 and 9 were.
   - Check a claim against `docs/survey-2026-10-24/` before relying on it. Confirm each *(code reading)* item with a test
     before calling it a defect.
-- **Check with cstar's newest build before calling a release ready.** The registry checks a publish with it, not with
-  CI's tag, so run `kama check kama.json` with `../cstar/out/Darwin-arm64/kama` too. This is how 0.3.0 found it needed
+- **Check with kama's newest build before calling a release ready.** The registry checks a publish with it, not with
+  CI's tag, so run `kama check kama.json` with that build (a kama checkout's `out/<platform>/kama`) too. This is how 0.3.0 found it needed
   a port: kama tagged 0.9.707 and 0.9.719 between S6 and S7, and KR-230 changed `std::net`'s `Poller`.
 - **Phase 9, Windows** (done; see "Phase 9, planned"). What was known before it:
   - **libpq's WIN32 branches** in the pinned sources say what changes: the password and service files' places, the
@@ -1225,8 +1222,8 @@ it fail.
   - A generator's output is committed: re-run it, and `git diff` must be empty (`tools/gen-reset-vectors.sh` for S1,
     `tools/gen-libpq-tables.sh` for S2a).
   - Never edit a script while it runs: `sh` reads it as it goes.
-- **The compiler.** Build with the v0.9.734 release, as CI does. The dev tree (`../cstar/out`) may be past the release,
-  and `~/.kama/bin/kama` is an old 0.9.440.
+- **The compiler.** Build with the v0.9.734 release, as CI does. A dev build (a kama checkout's `out/`) may be past the
+  release.
   - To get one: `kama-macos-universal-vX.tar.gz` from the `cosmic-canopy/kama` GitHub release, checked against its
     `.sha256` and unpacked anywhere (it holds `kama-macos-universal-vX/bin/kama`). A session's scratchpad does not
     outlive it, so download it again each session.
@@ -1283,7 +1280,7 @@ it fail.
 - **A `TlsConfig` per attempt,** as libpq builds an SSL_CTX per connection: every file is read again, and a bad key
   fails that attempt (so `prefer` falls back), not the configuration.
 - **Typed access is `column::<T>(rows:, row:, index:)`, bounded on `Deserializable`.** Methods cannot be generic
-  (a cstar decision), and a package cannot add a contract to `Uuid` or `Timestamp`. The serde contract is the one
+  (a kama decision), and a package cannot add a contract to `Uuid` or `Timestamp`. The serde contract is the one
   they already implement. It is addressed as `PQgetvalue(res, row, col)` is: a row does not carry the column
   descriptions, so `Rows` holds no `Shared` and stays `Sendable`.
 - **One result type, `Rows`, for both protocols**, as libpq's PGresult is.

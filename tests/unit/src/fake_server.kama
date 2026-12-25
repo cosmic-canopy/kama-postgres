@@ -702,7 +702,10 @@ type resource FakeServer implements Transport, Sendable {
         if (this.next >= this.steps.length()) { return; }
         isize at = this.next;
         this.next = this.next + 1;
-        match (this.steps[at]) {
+        // A copy: the arms call `this`'s methods with views of the step, and a call through `this` may
+        // change `this.steps` (kama 0.9.1331 refuses a receiver's call that may free its argument's storage).
+        Step step = copy this.steps[at];
+        match (step) {
             case Send(bytes: b): { this.queue(b: b.view()); }
             case Password(text: expected, then: t): {
                 string got = cString(body: body, from: 0);
@@ -886,7 +889,10 @@ type resource FakeServer implements Transport, Sendable {
             isize at = this.next;
             this.next = this.next + 1;
             bool yes = false;
-            match (this.steps[at]) {
+            // A copy: the arms call `this`'s methods with views of the step, and a call through `this` may
+            // change `this.steps` (kama 0.9.1331 refuses a receiver's call that may free its argument's storage).
+            Step step = copy this.steps[at];
+            match (step) {
                 case SslAnswer(bytes: b): { this.queue(b: b.view()); yes = b.length() > 0 && b[0] == 83ui8; }
                 case _: { }
             };

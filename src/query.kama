@@ -39,7 +39,7 @@ export { Query, PgParam, pg };
 type contract PgParam for value, resource, enum, intrinsic { const fn void writeParam(ref Serializer w); }
 
 type adapter <int8, int16, int32, int64, uint8, uint16, uint32, uint64, float32, float64, bool, char, string> implements PgParam {
-    public const fn void writeParam(ref Serializer w) { Serializable value = this; Result<Unit, Owned<Error>> r = value.serialize(w: ref w); }
+    public const fn void writeParam(ref Serializer w) { const Serializable value = this; Result<Unit, Owned<Error>> r = value.serialize(w: ref w); }
 }
 type adapter <Uuid, Timestamp, Date, Numeric, LocalDateTime, TimeOfDay, TimeTz, Interval> implements PgParam {
     public const fn void writeParam(ref Serializer w) { Result<Unit, Owned<Error>> r = this.serialize(w: ref w); }
@@ -178,7 +178,7 @@ type resource Query implements Sendable {
 
     // The next parameter's value. A value that cannot be a parameter (a struct, an array of arrays) is reported
     // when the query runs, as PgError::Value.
-    public fn void add(PgParam value) {
+    public fn void add(const PgParam value) {
         ParamSerializer p = ParamSerializer.make();
         Serializer s = p;
         value.writeParam(w: ref s);

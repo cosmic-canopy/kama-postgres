@@ -4,6 +4,19 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [SemVer](https://semver.org/). In 0.x, a minor bump may break.
 
+## [0.5.1] — 2026-12-25
+
+Builds on kama 0.9.1156 and later, with no change to what it does. Needs **kama ≥ 0.9.1073**, as 0.5.0 did. Verified on
+macOS arm64, debug and release: the unit tests on kama 0.9.1331 and 0.9.1073, and on 0.9.1331 the live tests against
+PostgreSQL 18, in plaintext, over TLS and through its restarts, and every example.
+
+### Fixed
+- **0.5.0 does not compile on kama 0.9.1156 and later**, so on no kama release since 0.9.1232: `const` is deep there,
+  and two places here took a value they only read as writable. `Query.add` takes `const PgParam value`, and the
+  built-in types' `writeParam` reads the value through a `const Serializable`. A caller passes what it passed before.
+- The unit tests' fake server matches on a copy of each scripted step: kama 0.9.1331 refuses a call on the server
+  whose argument views the server's own steps, since the call may change them.
+
 ## [0.5.0] — 2026-12-06
 
 Builds on kama 0.9.1073, and S1 of phase 10 (configuration and session). Needs **kama ≥ 0.9.1073**, up from 0.9.734,

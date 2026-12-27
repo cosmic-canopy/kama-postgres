@@ -4,6 +4,45 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [SemVer](https://semver.org/). In 0.x, a minor bump may break.
 
+## [0.6.0] — 2026-12-27
+
+Needs **`@kama/tls` ^0.2.0**, up from ^0.1.9, for the security fixes of Mbed TLS 4.1.2 and of `@kama/tls` 0.2.0, which
+no 0.1.x has. Needs **kama ≥ 0.9.1073**, as 0.5.1 did, and the API is unchanged. Verified on macOS arm64, debug and
+release: the unit tests on kama 0.9.1331 and 0.9.1073, and on 0.9.1331 the live tests against PostgreSQL 18, in
+plaintext, over TLS and through its restarts, and every example.
+
+Upgrading from 0.5: change the range to `^0.6.0`, since a dependency on `^0.5.0` does not take this version. Nothing
+else changes, unless a server is one the stricter TLS below refuses.
+
+### Security
+- **`@kama/tls` 0.2.0, with Mbed TLS 4.1.2.** Among its fixes that reach this client:
+  - CVE-2026-115490: a malicious server could finish a TLS 1.3 handshake with no key exchange when both TLS 1.2 and 1.3
+    are allowed, as they are by default here, so anyone who recorded the connection could read it.
+  - CVE-2026-90471 and CVE-2026-93777: under TLS 1.2, limits on groups and signature algorithms were not enforced.
+  - CVE-2026-90475: an `sslcrl` that failed to load for lack of memory could drop a CRL already loaded.
+  - CVE-2026-50582: an encrypted `sslkey` could ask for unbounded work to decrypt it. A key that asks for more than
+    10,000,000 PBKDF2 iterations is refused.
+  - A CA restricted to another use, such as mail, could issue the server's certificate, and a CA's nameConstraints
+    were not enforced unless marked critical.
+
+  `@kama/tls`'s CHANGELOG lists the rest, among them side channels for an attacker on the same machine.
+
+### Changed
+- **Only strong algorithms are negotiated**: the AES-GCM and ChaCha20-Poly1305 suites, with ECDHE under TLS 1.2, over
+  X25519, P-256, P-384, X448 or P-521.
+  - **What stops working:** a server that offers only CBC suites, or only finite-field or Brainpool groups, and under
+    TLS 1.2 a server certificate whose key is on a Brainpool curve. Change the server's `ssl_ciphers` or its
+    `ssl_groups` (`ssl_ecdh_curve` before PostgreSQL 18), or its certificate.
+- **Where the server's chain is verified, two more rules hold for its CAs.** Every CA that names its uses
+  (extendedKeyUsage) must allow serverAuth, and a chain with a CA that has nameConstraints, the root included, is
+  refused, since `@kama/tls` cannot enforce them yet, with the reason "a CA certificate has name constraints, which are
+  not supported yet".
+  - **What stops working:** such a chain, under any `sslmode` that verifies it. `verify-full`'s check of the server's
+    name is this package's own, by libpq's rules, and is unchanged: a certificate with no subjectAltName of the host's
+    kind still matches by its CN.
+- Some of `@kama/tls`'s reasons, which follow `SSL error: certificate verify failed:`, read differently, and a
+  certificate that does not parse says so in words.
+
 ## [0.5.1] — 2026-12-25
 
 Builds on kama 0.9.1156 and later, with no change to what it does. Needs **kama ≥ 0.9.1073**, as 0.5.0 did. Verified on

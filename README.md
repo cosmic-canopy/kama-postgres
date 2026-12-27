@@ -5,7 +5,7 @@ in kama, over `std::net`, the way pgx, tokio-postgres, pgjdbc and Npgsql do. The
 install. TLS comes from [`@kama/tls`](https://github.com/cosmic-canopy/kama-tls).
 
 ```sh
-kama pkg add kama.json @kama/postgres --version ^0.4.0     # from the official registry, registry.kama-lang.org
+kama pkg add kama.json @kama/postgres --version ^0.6.0     # from the official registry, registry.kama-lang.org
 ```
 
 Needs **kama ≥ 0.9.1073**, declared in the manifest, so an older compiler is refused by name. Tested, debug and
@@ -160,6 +160,12 @@ that changes:
 - `sslkeylogfile` is created, or made, readable by its owner alone, and has no TLS 1.3 `EXPORTER_SECRET` line.
 - `sslcrldir` loads every CRL file of the hashed directory up front, where OpenSSL opens them by issuer; the same
   chains pass.
+- Only strong algorithms are negotiated: the AES-GCM and ChaCha20-Poly1305 suites, with ECDHE under TLS 1.2, over
+  X25519, P-256, P-384, X448 or P-521. A server that offers only CBC suites, or only finite-field or Brainpool groups,
+  is refused, and so under TLS 1.2 is a certificate whose key is on a Brainpool curve.
+- Where the server's chain is verified, every CA in it that names its uses (extendedKeyUsage) must allow serverAuth,
+  and a chain with a CA that has nameConstraints, the root included, is refused, since `@kama/tls` cannot enforce them
+  yet.
 
 ## Transactions
 

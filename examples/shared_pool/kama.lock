@@ -2,6 +2,6 @@
   "lockVersion": 1,
   "packages": {
     "@kama/postgres": { "source": "path", "path": "../..", "dependencies": ["@kama/tls"] },
-    "@kama/tls": { "source": "registry", "url": "https://registry.kama-lang.org/@kama/tls/0.1.9.tar.gz", "registry": "https://registry.kama-lang.org", "version": "0.1.9", "integrity": "sha256-c7d4c6297a03c186a658a61185fa53a3aa7bd212d04278d394d2c16e47c14998", "treeHash": "sha256-89cbcbc040ccb16b5fd555db3a49f036b2a56f6d9959d9a1491b184a1f9cde4d", "dependencies": [] }
+    "@kama/tls": { "source": "registry", "url": "https://registry.kama-lang.org/@kama/tls/0.2.0.tar.gz", "registry": "https://registry.kama-lang.org", "version": "0.2.0", "integrity": "sha256-7b63dce1b75a519183c5eb5abd70bbe47e28a4ab9a42e3eba33dce6ba16a81a9", "treeHash": "sha256-15cc465ce98d531bf8255dafa4333aa034e4a08513948a582521b8b08b9ebb5c", "dependencies": [] }
   }
 }

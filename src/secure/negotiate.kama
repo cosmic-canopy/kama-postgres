@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::FixedArray, std::collections::ConstView, std::io::IoError,
+import { std::collections::DynamicArray, std::collections::FixedArray, std::collections::View, std::io::IoError,
          std::io::IoErrorKind, std::memory::Owned, std::net::Interest,
          tls::CertificateNames,
          postgres::SslMode, postgres::TlsSettings, postgres::Transport, postgres::Ready, postgres::PgError, postgres::verifyServerName,
@@ -226,7 +226,7 @@ unsafe fn Secured secure(Owned<Transport> link, const ref TlsSettings settings, 
 }
 
 // A byte as libpq's %c prints it: itself when it is printable ASCII, else "?".
-fn string asChar(ConstView<uint8> b) {
+fn string asChar(View<const uint8> b) {
     uint8 c = b[0];
     if (c < 32ui8 || c > 126ui8) { return "?"; }
     string digits = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";

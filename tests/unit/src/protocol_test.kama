@@ -1,7 +1,7 @@
 // postgres::protocol, byte for byte. Every expected encoding below is written out from the "Message Formats"
 // chapter of the PostgreSQL documentation (type byte, Int32 length counting itself, fields big-endian, strings
 // NUL-terminated). The live-server integration tests then prove the same encoder against real servers.
-import { std::collections::DynamicArray, std::collections::ConstView, std::encoding::hex::encode as hexEncode,
+import { std::collections::DynamicArray, std::collections::View, std::encoding::hex::encode as hexEncode,
          std::encoding::hex::decode as hexDecode, std::encoding::hex::DecodeError,
          std::encoding::utf8::decode as utf8Decode, std::encoding::utf8::Utf8Error,
          postgres::protocol::MessageWriter, postgres::protocol::BindValues, postgres::protocol::ProtocolError,
@@ -25,9 +25,9 @@ fn DynamicArray<uint8> unhex(const ref string text) {
 }
 
 // Indexing a view a call returns is KTLS-2 (../kama-tls/KAMA_GAPS.md); a view parameter is not.
-fn uint8 byteAt(ConstView<uint8> v, isize i) { return v[i]; }
+fn uint8 byteAt(View<const uint8> v, isize i) { return v[i]; }
 
-fn bool sameHex(ConstView<uint8> got, const ref string want) {
+fn bool sameHex(View<const uint8> got, const ref string want) {
     string compact = want.replace(old: " ", with: "");
     string g = hexEncode(bytes: got);
     return g.equals(other: compact);

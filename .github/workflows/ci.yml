@@ -32,7 +32,7 @@ concurrency:
 env:
   # Pinned rather than `latest`, so a compiler release cannot turn this repository red without a commit.
   # Raise it deliberately, in the same commit that raises the manifests' "kama" floor.
-  KAMA_VERSION: v0.9.1073
+  KAMA_VERSION: v0.10.0
 
 jobs:
   unit:
@@ -158,7 +158,10 @@ jobs:
           key: edb-postgresql-18.6-1-windows-x64-fbe23da234ee31547bf8a36d29dfd81e82b849df2d2b78d2eecb43d360252f8c
 
       - name: Start PostgreSQL 18
-        run: tools/pg.sh up --version 18
+        run: |
+          set -o pipefail
+          mkdir -p out
+          tools/pg.sh up --version 18 2>&1 | tee out/ci-step.log
 
       - name: Server smoke (one login per auth method)
         run: tools/pg.sh smoke --version 18

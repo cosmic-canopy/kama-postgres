@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView,
+import { std::collections::DynamicArray, std::collections::View,
          postgres::protocol::Cursor, postgres::protocol::ProtocolError, postgres::protocol::MAX_MESSAGE,
          postgres::protocol::cFormat, isLongMessageType, isCopyOutMessageType, isStartupMessageType, MIN_MESSAGE_LENGTH,
          SHORT_MESSAGE_LIMIT, AUTH_REQUEST_MIN, AUTH_REQUEST_MAX, NEGOTIATE_MIN, NEGOTIATE_MAX, STARTUP_ERROR_MIN,
@@ -33,7 +33,7 @@ type enum Framing implements Sendable { Startup, Session, CopyOut }
 
 // The checks are libpq's, in its order, and made on the header alone: a header no server would send is refused
 // before its body is waited for or room is made for it.
-unsafe fn Frame frame(ConstView<uint8> buf, Framing framing) {
+unsafe fn Frame frame(View<const uint8> buf, Framing framing) {
     if (buf.length() < 1) { return Frame::Incomplete(needed: HEADER_BYTES); }
     uint8 tag = buf[0];
     bool startup = match (framing) { case Startup: true; case _: false; };
@@ -111,7 +111,7 @@ type resource RowValues implements Sendable {
     public const fn isize byteSize() { return this.body.length(); }
     public const fn bool isNull(isize column) { return this.lengths[column] < 0; }
     // A column's bytes; empty for NULL (ask `isNull` to tell NULL from an empty value).
-    public unsafe const fn ConstView<uint8> value(isize column) {
+    public unsafe const fn View<const uint8> value(isize column) {
         int32 n = this.lengths[column];
         if (n < 0) { return this.body.slice(from: 0, count: 0); }
         return this.body.slice(from: this.starts[column], count: cast<isize>(n));
@@ -186,7 +186,7 @@ type enum BackendMessage {
 }
 
 // Decode one message: `tag` is its type byte and `body` everything after the length field.
-unsafe fn Result<BackendMessage, ProtocolError> decode(uint8 tag, ConstView<uint8> body) {
+unsafe fn Result<BackendMessage, ProtocolError> decode(uint8 tag, View<const uint8> body) {
     Cursor c = Cursor.at(tag: tag);
     if (tag == 82ui8) { return decodeAuthentication(c: c, b: body); }                 // 'R'
     if (tag == 75ui8) {                                                               // 'K'
@@ -297,7 +297,7 @@ unsafe fn Result<BackendMessage, ProtocolError> decode(uint8 tag, ConstView<uint
     return Result::Err(error: ProtocolError::Unexpected(tag: tag));
 }
 
-fn Result<BackendMessage, ProtocolError> empty(uint8 tag, ConstView<uint8> b, BackendMessage m) {
+fn Result<BackendMessage, ProtocolError> empty(uint8 tag, View<const uint8> b, BackendMessage m) {
     if (b.length() != 0) { return trailing(tag: tag); }
     return Result::Ok(value: give m);
 }
@@ -306,7 +306,7 @@ fn Result<BackendMessage, ProtocolError> trailing(uint8 tag) {
     return Result::Err(error: ProtocolError::Malformed(tag: tag, what: "bytes after the last field"));
 }
 
-unsafe fn Result<BackendMessage, ProtocolError> decodeAuthentication(ref Cursor c, ConstView<uint8> b) {
+unsafe fn Result<BackendMessage, ProtocolError> decodeAuthentication(ref Cursor c, View<const uint8> b) {
     uint8 tag = 82ui8;
     Result<int32, ProtocolError> code = c.readI32(b: b);
     int32 method = match (give code) { case Ok(value: v): v; case Err(error: e): { return Result::Err(error: give e); } };
@@ -346,7 +346,7 @@ unsafe fn Result<BackendMessage, ProtocolError> decodeAuthentication(ref Cursor 
     return Result::Ok(value: BackendMessage::AuthenticationUnsupported(method: method));
 }
 
-fn Result<CopyFormats, ProtocolError> decodeCopyFormats(ref Cursor c, ConstView<uint8> b) {
+fn Result<CopyFormats, ProtocolError> decodeCopyFormats(ref Cursor c, View<const uint8> b) {
     uint8 tag = 71ui8;
     Result<uint8, ProtocolError> o = c.readU8(b: b);
     uint8 overall = match (give o) { case Ok(value: v): v; case Err(error: e): { return Result::Err(error: give e); } };
@@ -363,7 +363,7 @@ fn Result<CopyFormats, ProtocolError> decodeCopyFormats(ref Cursor c, ConstView<
     return Result::Ok(value: CopyFormats.make(overall: truncate<int8>(overall), columns: give columns));
 }
 
-fn Result<RowValues, ProtocolError> decodeDataRow(ref Cursor c, ConstView<uint8> b) {
+fn Result<RowValues, ProtocolError> decodeDataRow(ref Cursor c, View<const uint8> b) {
     uint8 tag = 68ui8;
     Result<int16, ProtocolError> count = c.readI16(b: b);
     int16 n = match (give count) { case Ok(value: v): v; case Err(error: e): { return Result::Err(error: give e); } };
@@ -391,7 +391,7 @@ fn Result<RowValues, ProtocolError> decodeDataRow(ref Cursor c, ConstView<uint8>
     return Result::Ok(value: RowValues.make(body: give kept, starts: give starts, lengths: give lengths));
 }
 
-unsafe fn Result<ErrorFields, ProtocolError> decodeErrorFields(ref Cursor c, ConstView<uint8> b) {
+unsafe fn Result<ErrorFields, ProtocolError> decodeErrorFields(ref Cursor c, View<const uint8> b) {
     DynamicArray<uint8> codes = DynamicArray.empty();
     DynamicArray<string> texts = DynamicArray.empty();
     while (true) {
@@ -407,7 +407,7 @@ unsafe fn Result<ErrorFields, ProtocolError> decodeErrorFields(ref Cursor c, Con
     return Result::Ok(value: ErrorFields.make(codes: give codes, texts: give texts));
 }
 
-unsafe fn Result<DynamicArray<FieldDescription>, ProtocolError> decodeRowDescription(ref Cursor c, ConstView<uint8> b) {
+unsafe fn Result<DynamicArray<FieldDescription>, ProtocolError> decodeRowDescription(ref Cursor c, View<const uint8> b) {
     uint8 tag = 84ui8;
     Result<int16, ProtocolError> count = c.readI16(b: b);
     int16 n = match (give count) { case Ok(value: v): v; case Err(error: e): { return Result::Err(error: give e); } };

@@ -11,7 +11,7 @@
 // (@kama/tls, over the in-memory `ServerSide`), and the steps see the plaintext. A secure server that accepts direct
 // negotiation takes a TLS ClientHello in place of an SSLRequest; one that does not hangs up on it, as a server older
 // than 17 does.
-import { std::collections::DynamicArray, std::collections::View, std::collections::ConstView,
+import { std::collections::DynamicArray, std::collections::View,
          std::collections::FixedArray, std::io::IoError, std::io::IoErrorKind, std::net::Interest, postgres::Ready,
          std::net::ReliableStream, std::concurrent::Sender, std::time::Duration, std::time::sleep,
          tls::TlsStream, tls::TlsConfig, tls::TlsError, tls::Progress,
@@ -107,7 +107,7 @@ type resource ServerSide implements ReliableStream, Sendable {
 
     public ctor make() { this.inbound = DynamicArray.empty(); this.inAt = 0; this.outbound = DynamicArray.empty(); }
 
-    public fn void feed(ConstView<uint8> bytes) { isize i = 0; while (i < bytes.length()) { this.inbound.add(item: bytes[i]); i = i + 1; } }
+    public fn void feed(View<const uint8> bytes) { isize i = 0; while (i < bytes.length()) { this.inbound.add(item: bytes[i]); i = i + 1; } }
     public fn void feedArray(const ref DynamicArray<uint8> bytes) { foreach (uint8 b in bytes) { this.inbound.add(item: b); } }
     // Hand what the engine wrote to `into`.
     public fn void drain(ref DynamicArray<uint8> into) { foreach (uint8 b in this.outbound) { into.add(item: b); } this.outbound = DynamicArray.empty(); }
@@ -123,7 +123,7 @@ type resource ServerSide implements ReliableStream, Sendable {
         if (this.inAt == this.inbound.length()) { this.inbound = DynamicArray.empty(); this.inAt = 0; }
         return Result::Ok(value: n);
     }
-    public fn Result<isize, IoError> write(ConstView<uint8> bytes) {
+    public fn Result<isize, IoError> write(View<const uint8> bytes) {
         isize i = 0;
         while (i < bytes.length()) { this.outbound.add(item: bytes[i]); i = i + 1; }
         return Result::Ok(value: bytes.length());
@@ -155,7 +155,7 @@ type resource Wire {
         this.w.begin(tag: 83ui8); bool a = this.w.putCString(s: name); bool b = this.w.putCString(s: value); this.w.end();
     }
     // A ParameterStatus whose value is given as bytes, however long.
-    public fn void longParameter(const ref string name, ConstView<uint8> value) {
+    public fn void longParameter(const ref string name, View<const uint8> value) {
         this.w.begin(tag: 83ui8); bool a = this.w.putCString(s: name); this.w.putBytes(b: value); this.w.putU8(v: 0ui8); this.w.end();
     }
     public fn void backendKey(int32 pid, isize keyLength) {
@@ -204,7 +204,7 @@ type resource Wire {
         this.w.end();
     }
     // A DataRow with one value of raw bytes.
-    public fn void rawRow(ConstView<uint8> value) {
+    public fn void rawRow(View<const uint8> value) {
         this.w.begin(tag: 68ui8); this.w.putI16(v: 1i16); this.w.putI32(v: cast<int32>(value.length())); this.w.putBytes(b: value); this.w.end();
     }
     public fn void complete(const ref string tag) { this.w.begin(tag: 67ui8); bool ok = this.w.putCString(s: tag); this.w.end(); }
@@ -216,7 +216,7 @@ type resource Wire {
     public fn void copyData(const ref string data) { this.w.begin(tag: 100ui8); this.w.putBytes(b: data.bytes()); this.w.end(); }
     public fn void copyDone() { this.w.begin(tag: 99ui8); this.w.end(); }
     // Raw bytes, for a message no server would send.
-    public fn void raw(ConstView<uint8> b) { this.w.putBytes(b: b); }
+    public fn void raw(View<const uint8> b) { this.w.putBytes(b: b); }
 
     // The extended protocol's replies.
     public fn void parseComplete() { this.w.begin(tag: 49ui8); this.w.end(); }
@@ -262,7 +262,7 @@ type resource Wire {
     }
 }
 
-fn DynamicArray<uint8> copied(ConstView<uint8> v) {
+fn DynamicArray<uint8> copied(View<const uint8> v) {
     DynamicArray<uint8> b = DynamicArray.empty();
     isize i = 0;
     while (i < v.length()) { b.add(item: v[i]); i = i + 1; }
@@ -546,7 +546,7 @@ type resource FakeServer implements Transport, Sendable {
 
     fn bool blocked() { return this.backlog >= 0 && this.toClient.length() - this.readAt > this.backlog; }
 
-    public unsafe fn Result<isize, IoError> write(ConstView<uint8> bytes) {
+    public unsafe fn Result<isize, IoError> write(View<const uint8> bytes) {
         if (this.discarding) { return Result::Ok(value: bytes.length()); }
         if (this.hungUp) { return Result::Err(error: IoError.make(kind: IoErrorKind::BrokenPipe)); }
         if (this.blocked()) { return Result::Err(error: IoError.make(kind: IoErrorKind::WouldBlock)); }
@@ -919,7 +919,7 @@ type resource FakeServer implements Transport, Sendable {
 
     // `b` as the garble leaves it (`b` itself when there is none): each message in it numbered, and the target
     // changed. Bytes that are not whole messages (an SSLRequest's one-byte answer, a pre-3.0 error) count as one.
-    unsafe fn DynamicArray<uint8> garbledIfAsked(ConstView<uint8> b) {
+    unsafe fn DynamicArray<uint8> garbledIfAsked(View<const uint8> b) {
         DynamicArray<uint8> result = DynamicArray.empty();
         if (!this.garbling) { isize k = 0; while (k < b.length()) { result.add(item: b[k]); k = k + 1; } return result; }
         if (this.severed) { return result; }
@@ -985,13 +985,13 @@ type resource FakeServer implements Transport, Sendable {
     }
 
     // A reply: through the garble when there is one, then in plaintext, or once TLS is up, through the engine.
-    unsafe fn void queue(ConstView<uint8> b) {
+    unsafe fn void queue(View<const uint8> b) {
         if (!this.garbling) { this.deliver(b: b); return; }
         DynamicArray<uint8> changed = this.garbledIfAsked(b: b);
         this.deliver(b: changed.view());
     }
 
-    unsafe fn void deliver(ConstView<uint8> b) {
+    unsafe fn void deliver(View<const uint8> b) {
         if (this.tlsMode && this.established) {
             isize sent = 0;
             while (sent < b.length()) {

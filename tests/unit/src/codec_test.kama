@@ -3,7 +3,7 @@
 // re-encode the value — it must be the server's binary, byte for byte; format it — it must be the server's text.
 // No expected value here is typed by hand. Floats compare bit for bit (shortest-digit text is the server's
 // concern). A value of infinity must be refused as OutOfRange, in both formats.
-import { std::collections::DynamicArray, std::collections::ConstView, std::encoding::hex::encode as hexEncode,
+import { std::collections::DynamicArray, std::collections::View, std::encoding::hex::encode as hexEncode,
          std::time::Date, std::time::Timestamp, std::uuid::Uuid,
          postgres::types::DecodeError, postgres::types::FORMAT_TEXT, postgres::types::FORMAT_BINARY,
          postgres::types::decodeBool, postgres::types::encodeBool, postgres::types::formatBool,
@@ -33,7 +33,7 @@ fn bool hexIs(const ref DynamicArray<uint8> bytes, const ref string want) { stri
 fn bool isOutOfRange(const ref DecodeError e) { return match (e) { case OutOfRange(type: t): true; case _: false; }; }
 
 // One case: decode text and binary, compare, re-encode, re-format. Answers "" when it all holds, or what broke.
-fn string checkCase(const ref string type, const ref string literal, const ref string text, ConstView<uint8> t, const ref string hex) {
+fn string checkCase(const ref string type, const ref string literal, const ref string text, View<const uint8> t, const ref string hex) {
     DynamicArray<uint8> bin = unhex(text: hex);
     DynamicArray<uint8> enc = DynamicArray.empty();
     if (type.equals(other: "bool")) {

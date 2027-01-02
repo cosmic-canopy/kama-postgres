@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, postgres::protocol::FieldDescription,
+import { std::collections::DynamicArray, std::collections::View, postgres::protocol::FieldDescription,
          postgres::protocol::RowValues };
 export { Rows };
 
@@ -57,7 +57,7 @@ type resource Rows implements Sendable {
 
     // A value's bytes as the server sent them, in the column's format; empty for NULL (ask `isNull` to tell NULL
     // from empty).
-    public unsafe const fn ConstView<uint8> bytes(isize row, isize column) { return this.rows[row].value(column: column); }
+    public unsafe const fn View<const uint8> bytes(isize row, isize column) { return this.rows[row].value(column: column); }
 
     // The command tag, e.g. "SELECT 3", "INSERT 0 1", "CREATE TABLE"; "" while a portal is suspended.
     public const fn const ref string commandTag() { return this.tag; }

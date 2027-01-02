@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::encoding::utf8::validate,
+import { std::collections::DynamicArray, std::collections::View, std::encoding::utf8::validate,
          std::encoding::utf8::decode as utf8Decode, std::encoding::utf8::Utf8Error, std::io::IoError, std::io::IoErrorKind,
          std::memory::Owned, std::net::SocketAddr, std::net::IpAddr, std::net::resolve, std::net::parseIp,
          std::time::Duration, std::random::Rng, std::random::shuffle, std::log::logWarn, std::collections::Deque,
@@ -179,7 +179,7 @@ type resource Connection implements Sendable, Transactional {
     }
 
     // Over a transport some of whose bytes were read already: what the server sent after its 'N' to an SSLRequest.
-    ctor resumed(Owned<Transport> transport, ConstView<uint8> preread) {
+    ctor resumed(Owned<Transport> transport, View<const uint8> preread) {
         this.wire = Wire.resume(transport: give transport, preread: preread);
         this.outbox = MessageWriter.make();
         this.live = true;
@@ -1425,7 +1425,7 @@ type resource Connection implements Sendable, Transactional {
     // Send `bytes` of a COPY FROM STDIN (PQputCopyData): any cut of the data stream will do. Data is sent as it fills
     // 64 KiB, in messages of at most 1 MiB. A server that has already failed the COPY (a row it could not read) has
     // said so by then: its error is returned, and the COPY is over (the connection is ready for another command).
-    public unsafe fn Result<Unit, PgError> putCopyData(ConstView<uint8> bytes) {
+    public unsafe fn Result<Unit, PgError> putCopyData(View<const uint8> bytes) {
         if (!this.live) { return Result::Err(error: PgError::Closed); }
         if (this.copyMode != 1ui8) { return Result::Err(error: PgError::Usage(detail: "no COPY in progress")); }
         this.arm();
@@ -2959,7 +2959,7 @@ unsafe fn bool textValid(const ref RowValues row, const ref DynamicArray<int16> 
 // reads them.
 fn int32 versionNumber(const ref string text) { return versionFrom(b: text.bytes()); }
 
-fn int32 versionFrom(ConstView<uint8> b) {
+fn int32 versionFrom(View<const uint8> b) {
     InlineArray<int32>#(3) parts = [0; 3];
     isize count = 0;
     isize i = 0;

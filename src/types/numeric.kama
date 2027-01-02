@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::fmt::Parseable, std::fmt::ParseError,
+import { std::collections::DynamicArray, std::collections::View, std::fmt::Parseable, std::fmt::ParseError,
          std::memory::Owned,
          postgres::types::DecodeError, postgres::types::FORMAT_BINARY, postgres::types::utf8Text };
 export { Numeric, decodeNumeric, encodeNumeric };
@@ -145,9 +145,9 @@ fn string group(int16 d) {
     return s;
 }
 
-fn bool equalsIgnoringCase(ConstView<uint8> b, const ref string word) { return sameLetters(b: b, w: word.bytes()); }
+fn bool equalsIgnoringCase(View<const uint8> b, const ref string word) { return sameLetters(b: b, w: word.bytes()); }
 
-fn bool sameLetters(ConstView<uint8> b, ConstView<uint8> w) {
+fn bool sameLetters(View<const uint8> b, View<const uint8> w) {
     if (b.length() != w.length()) { return false; }
     isize i = 0;
     while (i < b.length()) {
@@ -163,18 +163,18 @@ fn bool sameLetters(ConstView<uint8> b, ConstView<uint8> w) {
 
 fn Result<Numeric, DecodeError> bad(const ref string text) { return Result::Err(error: DecodeError::BadText(type: "numeric", text: copy text)); }
 
-fn Result<Numeric, DecodeError> parseNumeric(const ref string text, ConstView<uint8> all) {
+fn Result<Numeric, DecodeError> parseNumeric(const ref string text, View<const uint8> all) {
     // Surrounding whitespace is allowed, as numeric_in allows it.
     isize start = 0;
     isize end = all.length();
     while (start < end && (all[start] == 32ui8 || (all[start] >= 9ui8 && all[start] <= 13ui8))) { start = start + 1; }
     while (end > start && (all[end - 1] == 32ui8 || (all[end - 1] >= 9ui8 && all[end - 1] <= 13ui8))) { end = end - 1; }
-    ConstView<uint8> b = all.slice(from: start, count: end - start);
+    View<const uint8> b = all.slice(from: start, count: end - start);
     if (equalsIgnoringCase(b: b, word: "NaN")) { return Result::Ok(value: Numeric.nan()); }
     bool negative = false;
     isize i = 0;
     if (b.length() > 0 && (b[0] == 43ui8 || b[0] == 45ui8)) { negative = b[0] == 45ui8; i = 1; }
-    ConstView<uint8> rest = b.slice(from: i, count: b.length() - i);
+    View<const uint8> rest = b.slice(from: i, count: b.length() - i);
     if (equalsIgnoringCase(b: rest, word: "Infinity") || equalsIgnoringCase(b: rest, word: "inf")) {
         int16 s = SIGN_PLUS_INFINITY;
         if (negative) { s = SIGN_MINUS_INFINITY; }
@@ -258,7 +258,7 @@ fn Result<Numeric, DecodeError> parseNumeric(const ref string text, ConstView<ui
     return Result::Ok(value: Numeric.raw(sign: sign, weight: cast<int16>(weight), dscale: cast<int16>(dscale), digits: give kept));
 }
 
-unsafe fn Result<Numeric, DecodeError> decodeNumeric(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<Numeric, DecodeError> decodeNumeric(int16 format, View<const uint8> raw) {
     if (format != FORMAT_BINARY) {
         Result<string, DecodeError> t = utf8Text(raw: raw);
         string text = match (give t) { case Ok(value: s): give s; case Err(error: e): { return Result::Err(error: give e); } };
@@ -286,7 +286,7 @@ unsafe fn Result<Numeric, DecodeError> decodeNumeric(int16 format, ConstView<uin
     return Result::Ok(value: Numeric.raw(sign: sign, weight: weight, dscale: dscale, digits: give digits));
 }
 
-fn int16 i16At(ConstView<uint8> b, isize at) { return truncate<int16>((cast<uint16>(b[at]) << 8ui16) | cast<uint16>(b[at + 1])); }
+fn int16 i16At(View<const uint8> b, isize at) { return truncate<int16>((cast<uint16>(b[at]) << 8ui16) | cast<uint16>(b[at + 1])); }
 
 fn void putI16(ref DynamicArray<uint8> to, int16 v) {
     to.add(item: truncate<uint8>(v >> 8));

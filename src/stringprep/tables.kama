@@ -3,7 +3,7 @@
 //
 // The stringprep tables (RFC 3454) that SASLprep uses, as PostgreSQL holds them: each a sorted list of
 // inclusive code point ranges, first and last, each with the search the password code calls.
-import { std::collections::ConstView };
+import { std::collections::View };
 export { isNonAsciiSpace, isMappedToNothing, isProhibitedOutput, isUnassigned, isRandALCat, isLCat };
 
 // C.1.2: mapped to SPACE
@@ -248,7 +248,7 @@ comptime InlineArray<uint32>#(720) L_CAT = [
 fn bool isLCat(uint32 code) { return inRanges(code: code, ranges: L_CAT.view()); }
 
 // is_code_in_table: a binary search over the ranges.
-fn bool inRanges(uint32 code, ConstView<uint32> ranges) {
+fn bool inRanges(uint32 code, View<const uint32> ranges) {
     if (code < ranges[0] || code > ranges[ranges.length() - 1]) { return false; }
     isize lo = 0;
     isize hi = ranges.length() / 2 - 1;

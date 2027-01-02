@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::encoding::utf8::decode,
+import { std::collections::DynamicArray, std::collections::View, std::encoding::utf8::decode,
          std::encoding::utf8::Utf8Error, syncLossFormat };
 export { MessageWriter, Cursor, ProtocolError, MAX_MESSAGE, cFormat };
 
@@ -80,7 +80,7 @@ unsafe fn string cFormat(const ref string format, uint8 c, int32 d) {
     return match (give s) { case Ok(value: v): give v; case Err(error: e): ""; };
 }
 
-fn bool hasNul(ConstView<uint8> b) {
+fn bool hasNul(View<const uint8> b) {
     isize i = 0;
     while (i < b.length()) { if (b[i] == 0ui8) { return true; } i = i + 1; }
     return false;
@@ -133,7 +133,7 @@ type resource MessageWriter implements Sendable {
         this.buf.add(item: truncate<uint8>(v));
     }
     public fn void putU32(uint32 v) { this.putI32(v: cast<int32>(v)); }
-    public fn void putBytes(ConstView<uint8> b) {
+    public fn void putBytes(View<const uint8> b) {
         isize i = 0;
         while (i < b.length()) { this.buf.add(item: b[i]); i = i + 1; }
     }
@@ -148,7 +148,7 @@ type resource MessageWriter implements Sendable {
     }
 
     // Everything queued so far.
-    public const fn ConstView<uint8> view() { return this.buf.view(); }
+    public const fn View<const uint8> view() { return this.buf.view(); }
     public const fn isize length() { return this.buf.length(); }
     public const fn bool isEmpty() { return this.buf.length() == 0; }
     // Forget everything queued (after it was sent). A message must not be open.
@@ -171,30 +171,30 @@ type value Cursor {
     public const fn uint8 messageTag() { return this.tag; }
 
     // Step over `n` bytes without copying them.
-    public fn Result<Unit, ProtocolError> skip(ConstView<uint8> b, isize n) {
+    public fn Result<Unit, ProtocolError> skip(View<const uint8> b, isize n) {
         if (n < 0) { return Result::Err(error: ProtocolError::BadLength(tag: this.tag, length: cast<int64>(n))); }
         if (this.pos + n > b.length()) { return Result::Err(error: ProtocolError::Truncated(tag: this.tag)); }
         this.pos = this.pos + n;
         return Result::Ok(value: Unit::Unit);
     }
-    public const fn isize remaining(ConstView<uint8> b) { return b.length() - this.pos; }
-    public const fn bool atEnd(ConstView<uint8> b) { return this.pos >= b.length(); }
+    public const fn isize remaining(View<const uint8> b) { return b.length() - this.pos; }
+    public const fn bool atEnd(View<const uint8> b) { return this.pos >= b.length(); }
 
-    public fn Result<uint8, ProtocolError> readU8(ConstView<uint8> b) {
+    public fn Result<uint8, ProtocolError> readU8(View<const uint8> b) {
         if (this.pos + 1 > b.length()) { return Result::Err(error: ProtocolError::Truncated(tag: this.tag)); }
         uint8 v = b[this.pos];
         this.pos = this.pos + 1;
         return Result::Ok(value: v);
     }
 
-    public fn Result<int16, ProtocolError> readI16(ConstView<uint8> b) {
+    public fn Result<int16, ProtocolError> readI16(View<const uint8> b) {
         if (this.pos + 2 > b.length()) { return Result::Err(error: ProtocolError::Truncated(tag: this.tag)); }
         uint16 v = (cast<uint16>(b[this.pos]) << 8) | cast<uint16>(b[this.pos + 1]);
         this.pos = this.pos + 2;
         return Result::Ok(value: truncate<int16>(v));
     }
 
-    public fn Result<int32, ProtocolError> readI32(ConstView<uint8> b) {
+    public fn Result<int32, ProtocolError> readI32(View<const uint8> b) {
         if (this.pos + 4 > b.length()) { return Result::Err(error: ProtocolError::Truncated(tag: this.tag)); }
         uint32 v = (cast<uint32>(b[this.pos]) << 24) | (cast<uint32>(b[this.pos + 1]) << 16)
                  | (cast<uint32>(b[this.pos + 2]) << 8) | cast<uint32>(b[this.pos + 3]);
@@ -202,13 +202,13 @@ type value Cursor {
         return Result::Ok(value: truncate<int32>(v));
     }
 
-    public fn Result<uint32, ProtocolError> readU32(ConstView<uint8> b) {
+    public fn Result<uint32, ProtocolError> readU32(View<const uint8> b) {
         Result<int32, ProtocolError> r = this.readI32(b: b);
         return match (give r) { case Ok(value: v): Result::Ok(value: truncate<uint32>(v)); case Err(error: e): Result::Err(error: give e); };
     }
 
     // `n` raw bytes, copied out. A negative or too-large `n` is a bad length, not a short read.
-    public fn Result<DynamicArray<uint8>, ProtocolError> readBytes(ConstView<uint8> b, isize n) {
+    public fn Result<DynamicArray<uint8>, ProtocolError> readBytes(View<const uint8> b, isize n) {
         if (n < 0) { return Result::Err(error: ProtocolError::BadLength(tag: this.tag, length: cast<int64>(n))); }
         if (this.pos + n > b.length()) { return Result::Err(error: ProtocolError::Truncated(tag: this.tag)); }
         DynamicArray<uint8> copied = DynamicArray.withCapacity(capacity: n);
@@ -219,12 +219,12 @@ type value Cursor {
     }
 
     // Everything left in the body.
-    public fn Result<DynamicArray<uint8>, ProtocolError> readRest(ConstView<uint8> b) {
+    public fn Result<DynamicArray<uint8>, ProtocolError> readRest(View<const uint8> b) {
         return this.readBytes(b: b, n: b.length() - this.pos);
     }
 
     // A NUL-terminated string, validated as UTF-8. A string with no terminator is a truncation.
-    public unsafe fn Result<string, ProtocolError> readCString(ConstView<uint8> b) {
+    public unsafe fn Result<string, ProtocolError> readCString(View<const uint8> b) {
         isize end = this.pos;
         while (end < b.length() && b[end] != 0ui8) { end = end + 1; }
         if (end >= b.length()) { return Result::Err(error: ProtocolError::Truncated(tag: this.tag)); }

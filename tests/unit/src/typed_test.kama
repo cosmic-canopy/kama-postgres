@@ -3,7 +3,7 @@
 // the server's own text. A column reads
 // into a type at least as wide as its own, never narrower; NULL only into an Optional; a struct only from a row
 // that has a column for each of its fields.
-import { std::collections::DynamicArray, std::collections::ConstView,
+import { std::collections::DynamicArray, std::collections::View,
          std::time::Date, std::time::Timestamp, std::uuid::Uuid,
          postgres::types::Numeric, postgres::types::LocalDateTime, postgres::types::TimeOfDay,
          postgres::types::TimeTz, postgres::types::Interval,
@@ -67,7 +67,7 @@ fn uint32 oidOf(const ref string type) {
     panic(msg: "typed test: no OID for a vector type");
 }
 
-fn DynamicArray<uint8> bytesOf(ConstView<uint8> v) {
+fn DynamicArray<uint8> bytesOf(View<const uint8> v) {
     DynamicArray<uint8> b = DynamicArray.withCapacity(capacity: v.length());
     isize i = 0;
     while (i < v.length()) { b.add(item: v[i]); i = i + 1; }
@@ -82,7 +82,7 @@ type resource Shape {
     DynamicArray<int32> lengths;
 
     public ctor make() { this.fields = DynamicArray.empty(); this.body = DynamicArray.empty(); this.starts = DynamicArray.empty(); this.lengths = DynamicArray.empty(); }
-    public fn void add(const ref string name, uint32 oid, int16 format, ConstView<uint8> value) {
+    public fn void add(const ref string name, uint32 oid, int16 format, View<const uint8> value) {
         this.fields.add(item: FieldDescription.make(label: copy name, table: 0ui32, attnum: 0i16, oid: oid, size: -1i16, modifier: -1, fmt: format));
         this.starts.add(item: this.body.length());
         this.lengths.add(item: cast<int32>(value.length()));
@@ -102,7 +102,7 @@ type resource Shape {
     }
 }
 
-unsafe fn Rows single(const ref string type, int16 format, ConstView<uint8> value) {
+unsafe fn Rows single(const ref string type, int16 format, View<const uint8> value) {
     Shape s = Shape.make();
     string name = "v";
     s.add(name: name, oid: oidOf(type: type), format: format, value: value);
@@ -265,7 +265,7 @@ fn bool intsText(const ref DynamicArray<int32> v, const ref string text) {
     return text.endsWith(suffix: "{".concat(other: inner).concat(other: "}"));
 }
 
-fn bool sameBytes(ConstView<uint8> a, ConstView<uint8> b) {
+fn bool sameBytes(View<const uint8> a, View<const uint8> b) {
     if (a.length() != b.length()) { return false; }
     isize i = 0;
     while (i < a.length()) { if (a[i] != b[i]) { return false; } i = i + 1; }

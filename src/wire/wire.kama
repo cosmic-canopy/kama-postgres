@@ -1,4 +1,4 @@
-import { std::collections::FixedArray, std::collections::DynamicArray, std::collections::ConstView, std::io::IoError,
+import { std::collections::FixedArray, std::collections::DynamicArray, std::collections::View, std::io::IoError,
          std::io::IoErrorKind, std::memory::Owned, std::net::Interest, std::time::Instant,
          std::time::Duration, std::time::monotonicNow, std::encoding::utf8::decode as utf8Decode, std::encoding::utf8::Utf8Error,
          postgres::Transport, postgres::Ready, postgres::PgError, postgres::ServerError,
@@ -116,7 +116,7 @@ type resource Wire implements Sendable {
 
     // Over a transport some of whose bytes were read before this Wire existed (the answer to an SSLRequest was
     // read alone, and the server may already have sent more): `preread` is what was read past it, first in line.
-    public ctor resume(Owned<Transport> transport, ConstView<uint8> preread) {
+    public ctor resume(Owned<Transport> transport, View<const uint8> preread) {
         this.link = give transport;
         isize size = INITIAL_BYTES;
         while (size < preread.length()) { size = size * 2; }
@@ -216,7 +216,7 @@ type resource Wire implements Sendable {
     //
     // What arrives meanwhile is held, up to Limits.readBuffer: past it the server is sending without end while it will
     // not take what is written, and the write fails with PgError::Limit.
-    public unsafe fn Result<Unit, PgError> send(ConstView<uint8> bytes, Deadline deadline) {
+    public unsafe fn Result<Unit, PgError> send(View<const uint8> bytes, Deadline deadline) {
         isize sent = 0;
         bool reading = true;
         while (sent < bytes.length()) {

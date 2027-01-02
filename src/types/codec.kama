@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::fmt::Parseable, std::fmt::ParseError,
+import { std::collections::DynamicArray, std::collections::View, std::fmt::Parseable, std::fmt::ParseError,
          std::encoding::utf8::decode, std::encoding::utf8::Utf8Error, std::encoding::hex::encode as hexEncode,
          std::uuid::Uuid, std::uuid::UuidError };
 export { DecodeError, FORMAT_TEXT, FORMAT_BINARY,
@@ -43,7 +43,7 @@ type enum DecodeError implements Error {
     }
 }
 
-unsafe fn Result<string, DecodeError> utf8Text(ConstView<uint8> raw) {
+unsafe fn Result<string, DecodeError> utf8Text(View<const uint8> raw) {
     Result<string, Utf8Error> s = decode(bytes: raw);
     return match (give s) { case Ok(value: t): Result::Ok(value: give t); case Err(error: e): Result::Err(error: DecodeError::NotUtf8); };
 }
@@ -52,7 +52,7 @@ fn Result<string, DecodeError> badText(const ref string type, const ref string t
     return Result::Err(error: DecodeError::BadText(type: copy type, text: copy text));
 }
 
-fn uint64 bigEndian(ConstView<uint8> b) {
+fn uint64 bigEndian(View<const uint8> b) {
     uint64 v = 0ui64;
     isize i = 0;
     while (i < b.length()) { v = (v << 8ui64) | cast<uint64>(b[i]); i = i + 1; }
@@ -66,7 +66,7 @@ fn void putBigEndian(ref DynamicArray<uint8> to, uint64 v, isize bytes) {
 
 // ---- bool ---------------------------------------------------------------------------------------------------
 
-unsafe fn Result<bool, DecodeError> decodeBool(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<bool, DecodeError> decodeBool(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 1) { return Result::Err(error: DecodeError::BadLength(type: "bool", got: raw.length())); }
         return Result::Ok(value: raw[0] != 0ui8);
@@ -84,7 +84,7 @@ fn string formatBool(bool v) { if (v) { return "t"; } return "f"; }
 
 // ---- integers -----------------------------------------------------------------------------------------------
 
-unsafe fn Result<int16, DecodeError> decodeInt2(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<int16, DecodeError> decodeInt2(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 2) { return Result::Err(error: DecodeError::BadLength(type: "int2", got: raw.length())); }
         return Result::Ok(value: truncate<int16>(bigEndian(b: raw)));
@@ -95,7 +95,7 @@ unsafe fn Result<int16, DecodeError> decodeInt2(int16 format, ConstView<uint8> r
     return match (v) { case Ok(value: x): Result::Ok(value: x); case Err(error: e): Result::Err(error: DecodeError::BadText(type: "int2", text: copy text)); };
 }
 
-unsafe fn Result<int32, DecodeError> decodeInt4(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<int32, DecodeError> decodeInt4(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 4) { return Result::Err(error: DecodeError::BadLength(type: "int4", got: raw.length())); }
         return Result::Ok(value: truncate<int32>(bigEndian(b: raw)));
@@ -106,7 +106,7 @@ unsafe fn Result<int32, DecodeError> decodeInt4(int16 format, ConstView<uint8> r
     return match (v) { case Ok(value: x): Result::Ok(value: x); case Err(error: e): Result::Err(error: DecodeError::BadText(type: "int4", text: copy text)); };
 }
 
-unsafe fn Result<int64, DecodeError> decodeInt8(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<int64, DecodeError> decodeInt8(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 8) { return Result::Err(error: DecodeError::BadLength(type: "int8", got: raw.length())); }
         return Result::Ok(value: truncate<int64>(bigEndian(b: raw)));
@@ -117,7 +117,7 @@ unsafe fn Result<int64, DecodeError> decodeInt8(int16 format, ConstView<uint8> r
     return match (v) { case Ok(value: x): Result::Ok(value: x); case Err(error: e): Result::Err(error: DecodeError::BadText(type: "int8", text: copy text)); };
 }
 
-unsafe fn Result<uint32, DecodeError> decodeOid(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<uint32, DecodeError> decodeOid(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 4) { return Result::Err(error: DecodeError::BadLength(type: "oid", got: raw.length())); }
         return Result::Ok(value: truncate<uint32>(bigEndian(b: raw)));
@@ -138,7 +138,7 @@ fn void encodeOid(ref DynamicArray<uint8> to, uint32 v) { putBigEndian(to: ref t
 // PostgreSQL's text: shortest round-trip digits (extra_float_digits 1, the default since 12), and Infinity,
 // -Infinity and NaN spelled out. std's parse reads all of them, subnormals included; only an overflow is out of
 // range.
-unsafe fn Result<float64, DecodeError> floatText(ConstView<uint8> raw, const ref string type) {
+unsafe fn Result<float64, DecodeError> floatText(View<const uint8> raw, const ref string type) {
     Result<string, DecodeError> t = utf8Text(raw: raw);
     string text = match (give t) { case Ok(value: s): give s; case Err(error: e): { return Result::Err(error: give e); } };
     Result<float64, ParseError> v = Parseable::<float64>.parse(text: text);
@@ -153,7 +153,7 @@ unsafe fn Result<float64, DecodeError> floatText(ConstView<uint8> raw, const ref
     };
 }
 
-unsafe fn Result<float32, DecodeError> decodeFloat4(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<float32, DecodeError> decodeFloat4(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 4) { return Result::Err(error: DecodeError::BadLength(type: "float4", got: raw.length())); }
         uint32 bits = truncate<uint32>(bigEndian(b: raw));
@@ -164,7 +164,7 @@ unsafe fn Result<float32, DecodeError> decodeFloat4(int16 format, ConstView<uint
     return match (give d) { case Ok(value: x): Result::Ok(value: cast<float32>(x)); case Err(error: e): Result::Err(error: give e); };
 }
 
-unsafe fn Result<float64, DecodeError> decodeFloat8(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<float64, DecodeError> decodeFloat8(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 8) { return Result::Err(error: DecodeError::BadLength(type: "float8", got: raw.length())); }
         uint64 bits = bigEndian(b: raw);
@@ -180,12 +180,12 @@ fn void encodeFloat8(ref DynamicArray<uint8> to, float64 v) { uint64 bits = bitc
 // ---- text, varchar, bpchar, name, json, xml, and every type read as text ------------------------------------
 
 // Both formats carry the same UTF-8 bytes for these types (with client_encoding UTF8, which this client sets).
-unsafe fn Result<string, DecodeError> decodeText(int16 format, ConstView<uint8> raw) { return utf8Text(raw: raw); }
+unsafe fn Result<string, DecodeError> decodeText(int16 format, View<const uint8> raw) { return utf8Text(raw: raw); }
 
 fn void encodeText(ref DynamicArray<uint8> to, const ref string v) { appendView(to: ref to, from: v.bytes()); }
 
 // jsonb's binary form is a version byte (1) and the JSON text; its text form is the text alone.
-unsafe fn Result<string, DecodeError> decodeJsonb(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<string, DecodeError> decodeJsonb(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() < 1) { return Result::Err(error: DecodeError::BadLength(type: "jsonb", got: raw.length())); }
         if (raw[0] != 1ui8) { return Result::Err(error: DecodeError::Unsupported(type: "jsonb", what: "a binary version other than 1")); }
@@ -196,7 +196,7 @@ unsafe fn Result<string, DecodeError> decodeJsonb(int16 format, ConstView<uint8>
 
 fn void encodeJsonb(ref DynamicArray<uint8> to, const ref string json) { to.add(item: 1ui8); appendView(to: ref to, from: json.bytes()); }
 
-fn void appendView(ref DynamicArray<uint8> to, ConstView<uint8> from) {
+fn void appendView(ref DynamicArray<uint8> to, View<const uint8> from) {
     isize i = 0;
     while (i < from.length()) { to.add(item: from[i]); i = i + 1; }
 }
@@ -212,7 +212,7 @@ fn int32 nibble(uint8 c) {
 
 // Binary: the bytes. Text: the hex format (\x…, bytea_output = hex, the default since 9.0), or the older escape
 // format (printable bytes as themselves, \\ for a backslash, \nnn octal for the rest).
-unsafe fn Result<DynamicArray<uint8>, DecodeError> decodeBytea(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<DynamicArray<uint8>, DecodeError> decodeBytea(int16 format, View<const uint8> raw) {
     DynamicArray<uint8> bytes = DynamicArray.withCapacity(capacity: raw.length());
     if (format == FORMAT_BINARY) { appendView(to: ref bytes, from: raw); return Result::Ok(value: give bytes); }
     if (raw.length() >= 2 && raw[0] == 92ui8 && raw[1] == 120ui8) {     // \x
@@ -247,20 +247,20 @@ unsafe fn Result<DynamicArray<uint8>, DecodeError> decodeBytea(int16 format, Con
     return Result::Ok(value: give bytes);
 }
 
-unsafe fn Result<DynamicArray<uint8>, DecodeError> byteaError(ConstView<uint8> raw) {
+unsafe fn Result<DynamicArray<uint8>, DecodeError> byteaError(View<const uint8> raw) {
     Result<string, DecodeError> t = utf8Text(raw: raw);
     string text = match (give t) { case Ok(value: s): give s; case Err(error: e): "(not UTF-8)"; };
     return Result::Err(error: DecodeError::BadText(type: "bytea", text: copy text));
 }
 
-fn void encodeBytea(ref DynamicArray<uint8> to, ConstView<uint8> v) { appendView(to: ref to, from: v); }
+fn void encodeBytea(ref DynamicArray<uint8> to, View<const uint8> v) { appendView(to: ref to, from: v); }
 
 // The hex text format, as PostgreSQL prints it: \x and two lowercase digits a byte.
-unsafe fn string formatBytea(ConstView<uint8> v) { return "\\x".concat(other: hexEncode(bytes: v)); }
+unsafe fn string formatBytea(View<const uint8> v) { return "\\x".concat(other: hexEncode(bytes: v)); }
 
 // ---- uuid ---------------------------------------------------------------------------------------------------
 
-unsafe fn Result<Uuid, DecodeError> decodeUuid(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<Uuid, DecodeError> decodeUuid(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 16) { return Result::Err(error: DecodeError::BadLength(type: "uuid", got: raw.length())); }
         InlineArray<uint8>#(16) b = [0ui8; 16];

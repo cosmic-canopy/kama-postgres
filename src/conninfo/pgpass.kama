@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView };
+import { std::collections::DynamicArray, std::collections::View };
 export { pgpassLookup, defaultSocketDir };
 
 // The password file (~/.pgpass), as libpq reads it: a port of passwordFromFile's matching, after the file checks,
@@ -17,7 +17,7 @@ export { pgpassLookup, defaultSocketDir };
 // The password `file` gives for this host, port, database and user: its bytes, de-escaped, or None. libpq's
 // defaults are applied first: an empty or default-socket host is "localhost", an empty port is 5432, and an
 // empty database or user matches nothing.
-fn Optional<DynamicArray<uint8>> pgpassLookup(ConstView<uint8> file, const ref string host, const ref string port,
+fn Optional<DynamicArray<uint8>> pgpassLookup(View<const uint8> file, const ref string host, const ref string port,
                                               const ref string dbname, const ref string user) {
     if (dbname.length() == 0 || user.length() == 0) { return Optional::None; }
     string h = copy host;
@@ -44,7 +44,7 @@ fn Optional<DynamicArray<uint8>> pgpassLookup(ConstView<uint8> file, const ref s
 }
 
 // pwdfMatchesString: does the field at `from` match `token`? The offset just past the field's ':' if so, else -1.
-fn isize matchField(ConstView<uint8> b, isize from, isize to, ConstView<uint8> token) {
+fn isize matchField(View<const uint8> b, isize from, isize to, View<const uint8> token) {
     if (from + 1 < to && b[from] == 42ui8 && b[from + 1] == 58ui8) { return from + 2; }   // "*:"
     isize i = from;
     isize k = 0;
@@ -63,7 +63,7 @@ fn isize matchField(ConstView<uint8> b, isize from, isize to, ConstView<uint8> t
 }
 
 // The password field, de-escaped: it ends at the first unescaped ':' or the end of the line.
-fn DynamicArray<uint8> password(ConstView<uint8> b, isize from, isize to) {
+fn DynamicArray<uint8> password(View<const uint8> b, isize from, isize to) {
     DynamicArray<uint8> pw = DynamicArray.empty();
     isize i = from;
     while (i < to && b[i] != 58ui8) {

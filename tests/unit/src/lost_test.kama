@@ -2,7 +2,7 @@
 // pqReadData at EOF): through a scripted server wrapped in a transport that fails one read, write or wait on purpose.
 // A server that hung up is "server closed the connection unexpectedly…" whatever the client was doing; any other
 // failure names what failed, with the error's own words. After a failed write, what the read finds comes first.
-import { std::collections::DynamicArray, std::collections::View, std::collections::ConstView, std::memory::Owned,
+import { std::collections::DynamicArray, std::collections::View, std::memory::Owned,
          std::io::IoError, std::io::IoErrorKind, std::net::Interest, std::net::TcpListener, std::net::SocketAddr, postgres::Ready,
          postgres::Connection, postgres::Config, postgres::Environment, postgres::PgError, postgres::Rows, postgres::Transport,
          postgres_unit_tests::check, postgres_unit_tests::testEnvironment, postgres_unit_tests::resolveWith,
@@ -47,7 +47,7 @@ type resource Faulty implements Transport, Sendable {
         }
         return this.inner.read(into: into);
     }
-    public unsafe fn Result<isize, IoError> write(ConstView<uint8> bytes) {
+    public unsafe fn Result<isize, IoError> write(View<const uint8> bytes) {
         this.writes = this.writes + 1;
         if (this.writes == this.writeAt) { return Result::Err(error: IoError.make(kind: this.writeKind)); }
         return this.inner.write(bytes: bytes);

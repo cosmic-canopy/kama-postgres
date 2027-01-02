@@ -1,8 +1,7 @@
 // Unix-domain sockets, live. The server runs in a container whose socket a macOS host cannot reach, so the test
 // listens on a socket of its own and relays each connection to the server's TCP port: the client runs its real
 // Unix transport (connect, peer credentials, non-blocking I/O) against a real PostgreSQL.
-import { std::collections::DynamicArray, std::collections::FixedArray, std::collections::View,
-         std::collections::ConstView, std::io::IoError, std::net::UnixListener, std::net::UnixStream,
+import { std::collections::DynamicArray, std::collections::FixedArray, std::collections::View, std::io::IoError, std::net::UnixListener, std::net::UnixStream,
          std::net::TcpStream, std::net::Poller, std::net::Interest, std::net::Event, std::net::Events,
          std::concurrent::Channel, std::concurrent::Sender, std::concurrent::Receiver,
          std::process::currentUser, std::process::UserId,

@@ -12,7 +12,7 @@ edit.
   The kama project reads that file and fixes from it, usually within a session. So do not build a
   workaround you would not want to delete. If a workaround is unavoidable, name it in the entry.
 
-**The package needs kama ≥ 0.9.1073**, declared as `"kama"` in every manifest here, and pinned in CI. That is the
+**The package needs kama ≥ 0.10.0**, declared as `"kama"` in every manifest here, and pinned in CI. That is the
 release it is built and tested with, and the first with everything this package relies on:
 - a non-fatal write to a closed socket;
 - a `Sendable` `TcpStream`;
@@ -70,9 +70,9 @@ release it is built and tested with, and the first with everything this package 
   - TLS comes from the sibling package `@kama/tls` (`../kama-tls`), which vendors Mbed TLS. That is the only native
     code in the dependency tree today.
   What postgres needs from TLS that the package lacks is added THERE, with its own tests, not worked around here.
-  - All three manifests (root, `tests/unit`, `tests/integration`) take it from the registry (`"version": "^0.2.0"`),
-    pinned by their `kama.lock`, so CI and a consumer build the published bytes. 0.2.0 is the floor since postgres
-    0.6.0, for Mbed TLS 4.1.2's security fixes, which no 0.1.x has. 0.1.9 was the first that builds on kama 0.9.1073 (0.1.7 was the first on Windows, 0.1.6 the first on kama 0.9.707 and later). (0.1.3 was the first whose `TlsError` is `Sendable`, which `PgError`,
+  - All three manifests (root, `tests/unit`, `tests/integration`) take it from the registry (`"version": "^0.3.0"`),
+    pinned by their `kama.lock`, so CI and a consumer build the published bytes. 0.3.0 is the floor since postgres
+    0.7.0: it is the first that builds on kama 0.10.0. Postgres 0.6.0 raised it to 0.2.0, for Mbed TLS 4.1.2's security fixes, which no 0.1.x has. 0.1.9 was the first that builds on kama 0.9.1073 (0.1.7 was the first on Windows, 0.1.6 the first on kama 0.9.707 and later). (0.1.3 was the first whose `TlsError` is `Sendable`, which `PgError`,
     which carries one, must be.)
   - To develop against an unpublished change in `../kama-tls`, give each manifest a `kama.local.json` (gitignored,
     never published) with `"overrides": { "@kama/tls": { "path": "<relative path to kama-tls>" } }`, then
@@ -352,7 +352,7 @@ release it is built and tested with, and the first with everything this package 
   - A `ref` parameter cannot name an `Owned<T>`. Pass the `Owned` by value and hand it back.
   - A parameter cannot have the name of a function in scope (no shadowing): `column::<T>`'s column is `index:`.
     Nor can a match binding have the name of a local (`case Err(error: e)` beside a `Wire e`).
-  - A `ConstView` local must be rooted: pass the view as a by-value parameter to a helper instead.
+  - A `View` local must be rooted: pass the view as a by-value parameter to a helper instead.
   - A row a loop drops must still be moved: `else { RowValues dropped = give r; }`.
   - `float` is reserved, as every C keyword is; so is `out`.
   - A resource that implements `Copyable<This>` must say its bare hand-off: `Copyable<This>(bare: give)`.

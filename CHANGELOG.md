@@ -4,6 +4,20 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and versions follow
 [SemVer](https://semver.org/). In 0.x, a minor bump may break.
 
+## [0.7.0] — 2027-01-02
+
+Needs **kama ≥ 0.10.0**, up from 0.9.1073, and **`@kama/tls` ^0.3.0**, up from ^0.2.0. What it does is the same, and so
+is what is negotiated and what verifies.
+
+Upgrading from 0.6: change the range to `^0.7.0`, since a dependency on `^0.6.0` does not take this version.
+
+### Changed
+- **Read-only types are spelled as kama spells them now**: a parameter that was a `ConstView<uint8>` is a
+  `View<const uint8>`. kama 0.10.0 refuses the old name, so 0.6.0 and earlier do not build on it, and this version does
+  not build on a compiler from before. A call stays as it is. A program that names the type itself changes the name in
+  the same way.
+- **Needs `@kama/tls` 0.3.0**, the first that builds on kama 0.10.0.
+
 ## [0.6.0] — 2026-12-27
 
 Needs **`@kama/tls` ^0.2.0**, up from ^0.1.9, for the security fixes of Mbed TLS 4.1.2 and of `@kama/tls` 0.2.0, which

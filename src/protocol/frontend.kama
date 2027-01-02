@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, postgres::protocol::MessageWriter };
+import { std::collections::DynamicArray, std::collections::View, postgres::protocol::MessageWriter };
 export { PROTOCOL_3_0, PROTOCOL_3_2, BindValues, startup, sslRequest, gssEncRequest, cancelRequest, password,
          saslInitialResponse, saslResponse, query, parse, bind, describePortal, describeStatement, execute,
          closePortal, closeStatement, sync, flush, terminate, copyData, copyDone, copyFail };
@@ -38,7 +38,7 @@ type resource BindValues {
         this.lengths.add(item: -1);
     }
 
-    public fn void add(uint32 oid, int16 format, ConstView<uint8> value) {
+    public fn void add(uint32 oid, int16 format, View<const uint8> value) {
         this.oids.add(item: oid);
         this.formats.add(item: format);
         this.lengths.add(item: cast<int32>(value.length()));
@@ -52,7 +52,7 @@ type resource BindValues {
     public const fn uint32 oidAt(isize i) { return this.oids[i]; }
     public const fn int16 formatAt(isize i) { return this.formats[i]; }
     public const fn int32 lengthAt(isize i) { return this.lengths[i]; }
-    public const fn ConstView<uint8> bytes() { return this.data.view(); }
+    public const fn View<const uint8> bytes() { return this.data.view(); }
 }
 
 // StartupMessage: the protocol version, then name/value pairs (user, database, application_name, options,
@@ -80,7 +80,7 @@ fn void gssEncRequest(ref MessageWriter w) { w.beginUntagged(); w.putI32(v: GSSE
 
 // CancelRequest: sent on a NEW connection, with the process id and secret key BackendKeyData gave. The key is
 // 4 bytes under protocol 3.0 and up to 256 under 3.2; it is sent as the server gave it.
-fn void cancelRequest(ref MessageWriter w, int32 processId, ConstView<uint8> secretKey) {
+fn void cancelRequest(ref MessageWriter w, int32 processId, View<const uint8> secretKey) {
     w.beginUntagged();
     w.putI32(v: CANCEL_REQUEST_CODE);
     w.putI32(v: processId);
@@ -99,7 +99,7 @@ fn bool password(ref MessageWriter w, const ref string text) {
 }
 
 // SASLInitialResponse: the chosen mechanism and the client-first message.
-fn bool saslInitialResponse(ref MessageWriter w, const ref string mechanism, ConstView<uint8> data) {
+fn bool saslInitialResponse(ref MessageWriter w, const ref string mechanism, View<const uint8> data) {
     MessageWriter body = MessageWriter.make();
     if (!body.putCString(s: mechanism)) { return false; }
     w.begin(tag: 112ui8);   // 'p'
@@ -111,7 +111,7 @@ fn bool saslInitialResponse(ref MessageWriter w, const ref string mechanism, Con
 }
 
 // SASLResponse: the next SASL message, raw.
-fn void saslResponse(ref MessageWriter w, ConstView<uint8> data) {
+fn void saslResponse(ref MessageWriter w, View<const uint8> data) {
     w.begin(tag: 112ui8);   // 'p'
     w.putBytes(b: data);
     w.end();
@@ -217,7 +217,7 @@ fn void sync(ref MessageWriter w) { w.begin(tag: 83ui8); w.end(); }        // 'S
 fn void flush(ref MessageWriter w) { w.begin(tag: 72ui8); w.end(); }       // 'H'
 fn void terminate(ref MessageWriter w) { w.begin(tag: 88ui8); w.end(); }   // 'X'
 
-fn void copyData(ref MessageWriter w, ConstView<uint8> data) { w.begin(tag: 100ui8); w.putBytes(b: data); w.end(); }  // 'd'
+fn void copyData(ref MessageWriter w, View<const uint8> data) { w.begin(tag: 100ui8); w.putBytes(b: data); w.end(); }  // 'd'
 fn void copyDone(ref MessageWriter w) { w.begin(tag: 99ui8); w.end(); }    // 'c'
 fn bool copyFail(ref MessageWriter w, const ref string reason) {
     MessageWriter body = MessageWriter.make();

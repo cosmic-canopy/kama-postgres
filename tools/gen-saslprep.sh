@@ -62,7 +62,7 @@ perl -0777 -e '
     print "// Do not edit: change the script and run it again.\n//\n";
     print "// The stringprep tables (RFC 3454) that SASLprep uses, as PostgreSQL holds them: each a sorted list of\n";
     print "// inclusive code point ranges, first and last, each with the search the password code calls.\n";
-    print "import { std::collections::ConstView };\n";
+    print "import { std::collections::View };\n";
     print "export { " . join(", ", map { $name{$_}[1] } @order) . " };\n\n";
     for my $n (@order) {
         my ($const, $fn, $what) = @{$name{$n}};
@@ -78,7 +78,7 @@ perl -0777 -e '
     }
     print <<"KAMA";
 // is_code_in_table: a binary search over the ranges.
-fn bool inRanges(uint32 code, ConstView<uint32> ranges) {
+fn bool inRanges(uint32 code, View<const uint32> ranges) {
     if (code < ranges[0] || code > ranges[ranges.length() - 1]) { return false; }
     isize lo = 0;
     isize hi = ranges.length() / 2 - 1;

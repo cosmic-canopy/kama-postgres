@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::memory::Owned, std::uuid::Uuid,
+import { std::collections::DynamicArray, std::collections::View, std::memory::Owned, std::uuid::Uuid,
          postgres::PgError, postgres::Rows, postgres::protocol::FieldDescription, postgres::protocol::RowValues,
          postgres::types::DecodeError, postgres::types::FORMAT_TEXT, postgres::types::FORMAT_BINARY,
          postgres::types::typeName, postgres::types::utf8Text,
@@ -78,14 +78,14 @@ type enum Cell {
 // What went wrong in a read, for the message.
 type enum Problem { Fine, Mismatch, IsNull, Undecodable, Shape }
 
-unsafe fn Cell textCell(ConstView<uint8> raw) {
+unsafe fn Cell textCell(View<const uint8> raw) {
     Result<string, DecodeError> t = utf8Text(raw: raw);
     return match (give t) { case Ok(value: s): Cell::Text(text: give s); case Err(error: e): Cell::Bad(why: e.message()); };
 }
 
 // A column's value: an array's elements go to `elements`, and the cell names them. `dates` and `intervals` are the
 // styles the result's text is in (Rows' dateStyle and intervalStyle).
-unsafe fn Cell decodeColumn(ref DynamicArray<Cell> elements, uint32 oid, int16 format, ConstView<uint8> raw, bool isNull,
+unsafe fn Cell decodeColumn(ref DynamicArray<Cell> elements, uint32 oid, int16 format, View<const uint8> raw, bool isNull,
                             const ref string dates, const ref string intervals) {
     if (isNull) { return Cell::Null; }
     uint32 element = elementType(arrayOid: oid);
@@ -117,7 +117,7 @@ unsafe fn Cell decodeColumn(ref DynamicArray<Cell> elements, uint32 oid, int16 f
 }
 
 // One value of a type that is not an array.
-unsafe fn Cell decodeValue(uint32 oid, int16 format, ConstView<uint8> raw, bool isNull, const ref string dates, const ref string intervals) {
+unsafe fn Cell decodeValue(uint32 oid, int16 format, View<const uint8> raw, bool isNull, const ref string dates, const ref string intervals) {
     if (isNull) { return Cell::Null; }
     if (oid == INT2) {
         Result<int16, DecodeError> r = decodeInt2(format: format, raw: raw);
@@ -206,13 +206,13 @@ fn string styleProblem(uint32 oid, const ref string dates, const ref string inte
 }
 
 // A text value that reads only as a string, and why.
-unsafe fn Cell styledCell(ConstView<uint8> raw, const ref string why) {
+unsafe fn Cell styledCell(View<const uint8> raw, const ref string why) {
     Result<string, DecodeError> t = utf8Text(raw: raw);
     return match (give t) { case Ok(value: s): Cell::Opaque(text: give s, why: copy why); case Err(error: e): Cell::Bad(why: e.message()); };
 }
 
 // The value's text if it came as text (already decoded once, so it is UTF-8), else "".
-unsafe fn string textIf(int16 format, ConstView<uint8> raw) {
+unsafe fn string textIf(int16 format, View<const uint8> raw) {
     if (format != FORMAT_TEXT) { return ""; }
     Result<string, DecodeError> t = utf8Text(raw: raw);
     return match (give t) { case Ok(value: s): give s; case Err(error: e): ""; };

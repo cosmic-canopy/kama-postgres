@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::encoding::utf8::decode,
+import { std::collections::DynamicArray, std::collections::View, std::encoding::utf8::decode,
          std::encoding::utf8::Utf8Error, postgres::conninfo::Keyword, postgres::conninfo::libpqKeywords };
 export { ConnInfo, ConnInfoError, parseConnInfo, isConnectionString };
 
@@ -58,15 +58,15 @@ type resource ConnInfo {
 }
 
 // The prefixes that make a connection string a URI.
-fn isize uriPrefixLength(ConstView<uint8> s) {
+fn isize uriPrefixLength(View<const uint8> s) {
     if (startsWithAscii(s: s, prefix: "postgresql://")) { return 13; }
     if (startsWithAscii(s: s, prefix: "postgres://")) { return 11; }
     return 0;
 }
 
-fn bool startsWithAscii(ConstView<uint8> s, const ref string prefix) { return startsWithBytes(s: s, p: prefix.bytes()); }
+fn bool startsWithAscii(View<const uint8> s, const ref string prefix) { return startsWithBytes(s: s, p: prefix.bytes()); }
 
-fn bool startsWithBytes(ConstView<uint8> s, ConstView<uint8> p) {
+fn bool startsWithBytes(View<const uint8> s, View<const uint8> p) {
     if (s.length() < p.length()) { return false; }
     isize i = 0;
     while (i < p.length()) { if (s[i] != p[i]) { return false; } i = i + 1; }
@@ -98,7 +98,7 @@ fn Result<string, ConnInfoError> textOf(const ref DynamicArray<uint8> bytes) {
     };
 }
 
-fn DynamicArray<uint8> bytesBetween(ConstView<uint8> b, isize from, isize to) {
+fn DynamicArray<uint8> bytesBetween(View<const uint8> b, isize from, isize to) {
     DynamicArray<uint8> acc = DynamicArray.withCapacity(capacity: to - from);
     isize i = from;
     while (i < to) { acc.add(item: b[i]); i = i + 1; }
@@ -128,7 +128,7 @@ fn bool store(ref ConnInfo info, const ref DynamicArray<Keyword> known, string k
 
 // ---- keyword = value --------------------------------------------------------------------------------------
 
-fn Result<ConnInfo, ConnInfoError> parseKeywordValue(ConstView<uint8> b) {
+fn Result<ConnInfo, ConnInfoError> parseKeywordValue(View<const uint8> b) {
     ConnInfo info = ConnInfo.empty();
     DynamicArray<Keyword> known = libpqKeywords();
     isize i = 0;
@@ -196,7 +196,7 @@ fn int32 hexDigit(uint8 c) {
 
 // conninfo_uri_decode: leading and trailing spaces are dropped, a space inside is an error, %XX is a byte, and
 // %00 is refused. `raw` names the undecoded text in libpq's messages.
-fn Result<string, ConnInfoError> uriDecode(ConstView<uint8> b, const ref string raw) {
+fn Result<string, ConnInfoError> uriDecode(View<const uint8> b, const ref string raw) {
     DynamicArray<uint8> acc = DynamicArray.withCapacity(capacity: b.length());
     isize i = 0;
     while (i < b.length() && b[i] == 32ui8) { i = i + 1; }
@@ -225,14 +225,14 @@ fn Result<string, ConnInfoError> uriDecode(ConstView<uint8> b, const ref string 
     return textOf(bytes: acc);
 }
 
-fn Result<string, ConnInfoError> decodeRange(ConstView<uint8> b, isize from, isize to) {
+fn Result<string, ConnInfoError> decodeRange(View<const uint8> b, isize from, isize to) {
     DynamicArray<uint8> raw = bytesBetween(b: b, from: from, to: to);
     Result<string, ConnInfoError> rawText = textOf(bytes: raw);
     string r = match (give rawText) { case Ok(value: t): give t; case Err(error: e): { return Result::Err(error: give e); } };
     return uriDecode(b: raw.view(), raw: r);
 }
 
-fn Result<ConnInfo, ConnInfoError> parseUri(const ref string uri, ConstView<uint8> b, isize prefix) {
+fn Result<ConnInfo, ConnInfoError> parseUri(const ref string uri, View<const uint8> b, isize prefix) {
     ConnInfo info = ConnInfo.empty();
     DynamicArray<Keyword> known = libpqKeywords();
     isize n = b.length();

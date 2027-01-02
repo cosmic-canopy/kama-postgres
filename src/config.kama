@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::encoding::utf8::decode as utf8Decode,
+import { std::collections::DynamicArray, std::collections::View, std::encoding::utf8::decode as utf8Decode,
          std::encoding::utf8::Utf8Error, std::encoding::base64::decode as b64decode,
          std::encoding::base64::DecodeError, std::fs::readFile, std::fs::File, std::fs::OpenMode, std::fs::Metadata,
          std::fs::Permissions, std::io::IoError, std::process::currentUser, std::process::UserId,
@@ -1219,7 +1219,7 @@ unsafe fn bool passfileUsable(const ref string path, ref File file) { return tru
 // pqParseIntParam: strtol in base 10, surrounding whitespace allowed, the whole value an int.
 fn Optional<int32> parseIntParam(const ref string text) { return parseIntBytes(b: text.bytes()); }
 
-fn Optional<int32> parseIntBytes(ConstView<uint8> b) {
+fn Optional<int32> parseIntBytes(View<const uint8> b) {
     isize i = 0;
     while (i < b.length() && isSpace(c: b[i])) { i = i + 1; }
     bool negative = false;
@@ -1335,7 +1335,7 @@ fn DynamicArray<string> switchValues(const ref string options, const ref string 
 
 // ParseLongOption (guc.c at c45ba888) on arg[from..]: when it names `setting`, the value after its '='. The name is
 // what precedes the '=', each '-' read as '_', and compares as a GUC name does, ASCII case folded.
-fn void addValue(ref DynamicArray<string> values, ConstView<uint8> arg, isize from, const ref string setting) {
+fn void addValue(ref DynamicArray<string> values, View<const uint8> arg, isize from, const ref string setting) {
     isize i = from;
     isize k = 0;
     while (i < arg.length() && arg[i] != 61ui8) {

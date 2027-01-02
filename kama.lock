@@ -1,6 +1,6 @@
 {
   "lockVersion": 1,
   "packages": {
-    "@kama/tls": { "source": "registry", "url": "https://registry.kama-lang.org/@kama/tls/0.2.0.tar.gz", "registry": "https://registry.kama-lang.org", "version": "0.2.0", "integrity": "sha256-7b63dce1b75a519183c5eb5abd70bbe47e28a4ab9a42e3eba33dce6ba16a81a9", "treeHash": "sha256-15cc465ce98d531bf8255dafa4333aa034e4a08513948a582521b8b08b9ebb5c", "dependencies": [] }
+    "@kama/tls": { "source": "registry", "url": "https://registry.kama-lang.org/@kama/tls/0.3.0.tar.gz", "registry": "https://registry.kama-lang.org", "version": "0.3.0", "integrity": "sha256-7fb87bf93624c67698955e90c3f8522433ceb4cb46aded04a7f1e744442cdcdf", "treeHash": "sha256-f492beff466e77dfea33b1b6b0cc61ef0e8f63278e0e02d3a4d4073e543e0734", "dependencies": [] }
   }
 }

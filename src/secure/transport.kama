@@ -1,4 +1,4 @@
-import { std::collections::View, std::collections::ConstView, std::collections::DynamicArray, std::io::IoError, std::io::IoErrorKind,
+import { std::collections::View, std::collections::DynamicArray, std::io::IoError, std::io::IoErrorKind,
          std::net::ReliableStream, std::net::Interest, std::memory::Owned, std::time::Duration,
          std::fs::File, std::fs::OpenMode, std::fs::Permissions, std::log::logWarn,
          tls::TlsStream, tls::TlsConfig, tls::TlsError, tls::Progress, tls::TlsVersion, tls::CertificateNames,
@@ -25,7 +25,7 @@ type resource TransportStream implements ReliableStream, Sendable {
     public unsafe fn Result<isize, IoError> read(View<uint8> into) { return this.link.read(into: into); }
 
     // A write that takes nothing is a full transport: WouldBlock, so the engine waits rather than spins.
-    public unsafe fn Result<isize, IoError> write(ConstView<uint8> bytes) {
+    public unsafe fn Result<isize, IoError> write(View<const uint8> bytes) {
         Result<isize, IoError> w = this.link.write(bytes: bytes);
         bool none = match (w) { case Ok(value: n): n == 0 && bytes.length() > 0; case Err(error: e): false; };
         if (none) { return Result::Err(error: IoError.make(kind: IoErrorKind::WouldBlock)); }
@@ -189,7 +189,7 @@ type resource TlsTransport implements Transport, Sendable {
         return r;
     }
 
-    public unsafe fn Result<isize, IoError> write(ConstView<uint8> bytes) {
+    public unsafe fn Result<isize, IoError> write(View<const uint8> bytes) {
         if (this.engine.hasPendingOutput()) {
             Result<Unit, IoError> sent = this.engine.flush();
             match (sent) { case Ok(value: u): { } case Err(error: e): { return Result::Err(error: e); } };

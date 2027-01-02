@@ -1,4 +1,4 @@
-import { std::collections::View, std::collections::ConstView, std::io::IoError, std::io::IoErrorKind, std::net::TcpStream,
+import { std::collections::View, std::io::IoError, std::io::IoErrorKind, std::net::TcpStream,
          std::net::SocketAddr, std::net::Poller, std::net::Interest, std::net::Event, std::net::Events, std::net::Shutdown,
          std::net::UnixStream, std::net::UnixAddr, std::net::PeerCredentials, std::process::UserId,
          std::time::Duration, std::memory::Owned, postgres::PgError };
@@ -25,7 +25,7 @@ type contract Transport for resource implements Sendable {
     // `WouldBlock` when none are available.
     fn Result<isize, IoError> read(View<uint8> into);
     // As many of `bytes` as can be written now: the count. `WouldBlock` when none can.
-    fn Result<isize, IoError> write(ConstView<uint8> bytes);
+    fn Result<isize, IoError> write(View<const uint8> bytes);
     // Block until `interest` can proceed, or `timeoutMs` passes (< 0: no limit). A timeout is a `Ready` without
     // the side asked for. A peer that closed or failed reads as readable, so the following read reports it.
     fn Result<Ready, IoError> wait(Interest interest, int32 timeoutMs);
@@ -168,7 +168,7 @@ type resource TcpTransport implements Transport, Sendable {
     public unsafe fn Result<Unit, IoError> userTimeout(Duration timeout) { return this.stream.setUserTimeout(timeout: timeout); }
 
     public unsafe fn Result<isize, IoError> read(View<uint8> into) { return this.stream.read(into: into); }
-    public unsafe fn Result<isize, IoError> write(ConstView<uint8> bytes) { return this.stream.write(bytes: bytes); }
+    public unsafe fn Result<isize, IoError> write(View<const uint8> bytes) { return this.stream.write(bytes: bytes); }
 
     public unsafe fn Result<Ready, IoError> wait(Interest interest, int32 timeoutMs) {
         return this.waiter.wait(interest: interest, timeoutMs: timeoutMs);
@@ -222,7 +222,7 @@ type resource UnixTransport implements Transport, Sendable {
     }
 
     public unsafe fn Result<isize, IoError> read(View<uint8> into) { return this.stream.read(into: into); }
-    public unsafe fn Result<isize, IoError> write(ConstView<uint8> bytes) { return this.stream.write(bytes: bytes); }
+    public unsafe fn Result<isize, IoError> write(View<const uint8> bytes) { return this.stream.write(bytes: bytes); }
 
     public unsafe fn Result<Ready, IoError> wait(Interest interest, int32 timeoutMs) {
         return this.waiter.wait(interest: interest, timeoutMs: timeoutMs);

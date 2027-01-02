@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView,
+import { std::collections::DynamicArray, std::collections::View,
          postgres::types::DecodeError, postgres::types::FORMAT_TEXT, postgres::types::FORMAT_BINARY,
          postgres::types::utf8Text, postgres::types::BOX };
 export { ArrayValues, decodeArray, formatArray, arrayDelimiter };
@@ -20,7 +20,7 @@ type resource ArrayValues implements Sendable {
         this.elemOid = elementOid; this.fmt = format; this.lower = lowerBound;
         this.body = DynamicArray.empty(); this.starts = DynamicArray.empty(); this.lengths = DynamicArray.empty();
     }
-    fn void add(ConstView<uint8> value) {
+    fn void add(View<const uint8> value) {
         this.starts.add(item: this.body.length());
         this.lengths.add(item: cast<int32>(value.length()));
         isize i = 0;
@@ -38,7 +38,7 @@ type resource ArrayValues implements Sendable {
     public const fn int32 lowerBound() { return this.lower; }
     public const fn isize count() { return this.lengths.length(); }
     public const fn bool isNull(isize index) { return this.lengths[index] < 0; }
-    public unsafe const fn ConstView<uint8> value(isize index) {
+    public unsafe const fn View<const uint8> value(isize index) {
         int32 n = this.lengths[index];
         if (n < 0) { return this.body.slice(from: 0, count: 0); }
         return this.body.slice(from: this.starts[index], count: cast<isize>(n));
@@ -48,7 +48,7 @@ type resource ArrayValues implements Sendable {
 // The character between elements in an array's text: ';' for box, ',' for every other built-in type.
 fn uint8 arrayDelimiter(uint32 elementOid) { if (elementOid == BOX) { return 59ui8; } return 44ui8; }
 
-fn int32 i32At(ConstView<uint8> b, isize at) {
+fn int32 i32At(View<const uint8> b, isize at) {
     return truncate<int32>((cast<uint32>(b[at]) << 24ui32) | (cast<uint32>(b[at + 1]) << 16ui32) | (cast<uint32>(b[at + 2]) << 8ui32) | cast<uint32>(b[at + 3]));
 }
 
@@ -56,7 +56,7 @@ fn Result<ArrayValues, DecodeError> malformed(const ref string what) { return Re
 
 // An array value. `elementOid` is the element type the column's type names; a binary value names its own, which
 // must agree when both are known.
-unsafe fn Result<ArrayValues, DecodeError> decodeArray(int16 format, ConstView<uint8> raw, uint32 elementOid) {
+unsafe fn Result<ArrayValues, DecodeError> decodeArray(int16 format, View<const uint8> raw, uint32 elementOid) {
     if (format == FORMAT_BINARY) {
         if (raw.length() < 12) { return Result::Err(error: DecodeError::BadLength(type: "array", got: raw.length())); }
         int32 ndim = i32At(b: raw, at: 0);
@@ -106,7 +106,7 @@ fn Result<ArrayValues, DecodeError> badArray(const ref string text) { return Res
 // array_in, for one dimension: an optional "[lo:hi]=" decoration, then "{", the elements, "}". An element is
 // quoted ("…", with \" and \\) or bare (backslash escapes allowed, surrounding space dropped); a bare NULL, in any
 // case, is NULL.
-unsafe fn Result<ArrayValues, DecodeError> textElements(ConstView<uint8> b, const ref string text, uint32 elementOid) {
+unsafe fn Result<ArrayValues, DecodeError> textElements(View<const uint8> b, const ref string text, uint32 elementOid) {
     uint8 delim = arrayDelimiter(elementOid: elementOid);
     isize i = 0;
     while (i < b.length() && arraySpace(c: b[i])) { i = i + 1; }
@@ -225,7 +225,7 @@ fn string formatArray(const ref DynamicArray<string> texts, const ref DynamicArr
     return textFromBytes(b: acc.view());
 }
 
-fn void appendElement(ref DynamicArray<uint8> to, ConstView<uint8> e, bool isNullWord, uint8 delimiter) {
+fn void appendElement(ref DynamicArray<uint8> to, View<const uint8> e, bool isNullWord, uint8 delimiter) {
     bool quote = e.length() == 0 || isNullWord;
     isize k = 0;
     while (k < e.length() && !quote) {
@@ -243,13 +243,13 @@ fn void appendElement(ref DynamicArray<uint8> to, ConstView<uint8> e, bool isNul
     if (quote) { to.add(item: 34ui8); }
 }
 
-fn void appendBytes(ref DynamicArray<uint8> to, ConstView<uint8> from) {
+fn void appendBytes(ref DynamicArray<uint8> to, View<const uint8> from) {
     isize i = 0;
     while (i < from.length()) { to.add(item: from[i]); i = i + 1; }
 }
 
 // The elements are UTF-8 text, and so is everything added around them.
-unsafe fn string textFromBytes(ConstView<uint8> b) {
+unsafe fn string textFromBytes(View<const uint8> b) {
     Result<string, DecodeError> t = utf8Text(raw: b);
     return match (give t) { case Ok(value: s): give s; case Err(error: e): ""; };
 }

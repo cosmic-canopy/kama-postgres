@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::fmt::Parseable, std::fmt::ParseError,
+import { std::collections::DynamicArray, std::collections::View, std::fmt::Parseable, std::fmt::ParseError,
          std::time::Date, std::time::Timestamp, std::time::TimeError, std::memory::Owned,
          postgres::types::DecodeError, postgres::types::FORMAT_TEXT, postgres::types::FORMAT_BINARY, postgres::types::utf8Text };
 export { LocalDateTime, TimeOfDay, TimeTz, Interval,
@@ -28,7 +28,7 @@ comptime int32 DATE_BEGIN = -2147483648;                   // DATEVAL_NOBEGIN: -
 comptime int64 TIMESTAMP_END = 9223372036854775807i64;
 comptime int64 TIMESTAMP_BEGIN = -9223372036854775808i64;   // -infinity: int64's minimum
 
-fn uint64 be(ConstView<uint8> b, isize from, isize count) {
+fn uint64 be(View<const uint8> b, isize from, isize count) {
     uint64 v = 0ui64;
     isize i = from;
     while (i < from + count) { v = (v << 8ui64) | cast<uint64>(b[i]); i = i + 1; }
@@ -40,7 +40,7 @@ fn void putBe(ref DynamicArray<uint8> to, uint64 v, isize bytes) {
     while (i >= 0) { to.add(item: truncate<uint8>(v >> cast<uint64>(i * 8))); i = i - 1; }
 }
 
-fn Result<string, DecodeError> textOf(ConstView<uint8> raw) { return utf8Text(raw: raw); }
+fn Result<string, DecodeError> textOf(View<const uint8> raw) { return utf8Text(raw: raw); }
 
 fn DecodeError badText(const ref string type, const ref string text) { return DecodeError::BadText(type: copy type, text: copy text); }
 
@@ -80,7 +80,7 @@ fn int64 floorDiv(int64 a, int64 b) {
 // ---- parsing pieces -----------------------------------------------------------------------------------------
 
 // Digits from `at` while they last: the value and how many there were.
-fn int64 digitsValue(ConstView<uint8> b, isize at, ref isize count) {
+fn int64 digitsValue(View<const uint8> b, isize at, ref isize count) {
     int64 v = 0i64;
     isize i = at;
     while (i < b.length() && b[i] >= 48ui8 && b[i] <= 57ui8 && i - at < 18) {
@@ -93,7 +93,7 @@ fn int64 digitsValue(ConstView<uint8> b, isize at, ref isize count) {
 
 // HH:MM:SS[.ffffff] at `at` (hours may exceed 23, as an interval's do): the microseconds, and where it ended.
 // -1 if it is not one.
-fn int64 parseClock(ConstView<uint8> b, isize at, ref isize end) {
+fn int64 parseClock(View<const uint8> b, isize at, ref isize end) {
     isize n = 0;
     int64 h = digitsValue(b: b, at: at, count: ref n);
     if (n < 1) { return -1i64; }
@@ -124,7 +124,7 @@ fn int64 parseClock(ConstView<uint8> b, isize at, ref isize end) {
 }
 
 // YYYY-MM-DD at the start of `b`, with an optional " BC" anywhere after: the PostgreSQL day number.
-fn Result<int64, DecodeError> parseDateDays(ConstView<uint8> b, const ref string text, const ref string type, ref isize end) {
+fn Result<int64, DecodeError> parseDateDays(View<const uint8> b, const ref string text, const ref string type, ref isize end) {
     isize n = 0;
     int64 y = digitsValue(b: b, at: 0, count: ref n);
     if (n < 4) { return Result::Err(error: badText(type: type, text: text)); }
@@ -147,7 +147,7 @@ fn Result<int64, DecodeError> parseDateDays(ConstView<uint8> b, const ref string
 
 // ---- date ---------------------------------------------------------------------------------------------------
 
-unsafe fn Result<Date, DecodeError> decodeDate(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<Date, DecodeError> decodeDate(int16 format, View<const uint8> raw) {
     int64 days = 0i64;
     if (format == FORMAT_BINARY) {
         if (raw.length() != 4) { return Result::Err(error: DecodeError::BadLength(type: "date", got: raw.length())); }
@@ -216,7 +216,7 @@ type value LocalDateTime implements Formattable, Serializable, Deserializable<Th
     }
 }
 
-unsafe fn Result<LocalDateTime, DecodeError> decodeTimestamp(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<LocalDateTime, DecodeError> decodeTimestamp(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 8) { return Result::Err(error: DecodeError::BadLength(type: "timestamp", got: raw.length())); }
         int64 v = truncate<int64>(be(b: raw, from: 0, count: 8));
@@ -256,7 +256,7 @@ fn string formatTimestamp(const ref LocalDateTime v) {
 
 // ---- timestamp with time zone -------------------------------------------------------------------------------
 
-unsafe fn Result<Timestamp, DecodeError> decodeTimestampTz(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<Timestamp, DecodeError> decodeTimestampTz(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 8) { return Result::Err(error: DecodeError::BadLength(type: "timestamptz", got: raw.length())); }
         int64 v = truncate<int64>(be(b: raw, from: 0, count: 8));
@@ -288,7 +288,7 @@ fn string formatTimestampTz(const ref Timestamp v) {
 
 // The text PostgreSQL prints for a binary date, timestamp or timestamptz (DateStyle ISO; a timestamptz in UTC),
 // the infinities included.
-unsafe fn Result<string, DecodeError> dateText(ConstView<uint8> raw) {
+unsafe fn Result<string, DecodeError> dateText(View<const uint8> raw) {
     if (raw.length() != 4) { return Result::Err(error: DecodeError::BadLength(type: "date", got: raw.length())); }
     int32 v = truncate<int32>(be(b: raw, from: 0, count: 4));
     if (v == DATE_END) { return Result::Ok(value: "infinity"); }
@@ -297,7 +297,7 @@ unsafe fn Result<string, DecodeError> dateText(ConstView<uint8> raw) {
     return match (give d) { case Ok(value: x): Result::Ok(value: formatDate(d: x)); case Err(error: e): Result::Err(error: give e); };
 }
 
-unsafe fn Result<string, DecodeError> timestampText(ConstView<uint8> raw, bool zoned) {
+unsafe fn Result<string, DecodeError> timestampText(View<const uint8> raw, bool zoned) {
     string type = "timestamp";
     if (zoned) { type = "timestamptz"; }
     if (raw.length() != 8) { return Result::Err(error: DecodeError::BadLength(type: give type, got: raw.length())); }
@@ -344,7 +344,7 @@ type value TimeOfDay implements Formattable, Serializable, Deserializable<This> 
     }
 }
 
-unsafe fn Result<TimeOfDay, DecodeError> decodeTime(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<TimeOfDay, DecodeError> decodeTime(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 8) { return Result::Err(error: DecodeError::BadLength(type: "time", got: raw.length())); }
         int64 v = truncate<int64>(be(b: raw, from: 0, count: 8));
@@ -404,7 +404,7 @@ type value TimeTz implements Formattable, Serializable, Deserializable<This> {
     }
 }
 
-unsafe fn Result<TimeTz, DecodeError> decodeTimeTz(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<TimeTz, DecodeError> decodeTimeTz(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 12) { return Result::Err(error: DecodeError::BadLength(type: "timetz", got: raw.length())); }
         int64 v = truncate<int64>(be(b: raw, from: 0, count: 8));
@@ -509,7 +509,7 @@ fn string intervalPart(const ref string s, int64 value, const ref string unit, r
     return acc;
 }
 
-unsafe fn Result<Interval, DecodeError> decodeInterval(int16 format, ConstView<uint8> raw) {
+unsafe fn Result<Interval, DecodeError> decodeInterval(int16 format, View<const uint8> raw) {
     if (format == FORMAT_BINARY) {
         if (raw.length() != 16) { return Result::Err(error: DecodeError::BadLength(type: "interval", got: raw.length())); }
         int64 us = truncate<int64>(be(b: raw, from: 0, count: 8));

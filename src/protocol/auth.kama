@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::collections::FixedArray,
+import { std::collections::DynamicArray, std::collections::View, std::collections::FixedArray,
          std::math::sin, std::math::abs, std::math::floor,
          std::digest::pbkdf2, std::digest::sha256::Sha256, std::digest::sha256::hmacSha256, std::digest::sha256::sha256,
          std::encoding::base64::encode as b64encode, std::encoding::base64::decode as b64decode,
@@ -73,7 +73,7 @@ type value Md5 {
         this.total = 0ui64;
     }
 
-    public fn void update(ConstView<uint8> bytes) {
+    public fn void update(View<const uint8> bytes) {
         isize i = 0;
         while (i < bytes.length()) {
             this.block[cast<usize>(this.filled)] = bytes[i];
@@ -136,7 +136,7 @@ type value Md5 {
     }
 }
 
-fn InlineArray<uint8>#(16) md5(ConstView<uint8> bytes) {
+fn InlineArray<uint8>#(16) md5(View<const uint8> bytes) {
     Md5 m = Md5.make();
     m.update(bytes: bytes);
     return m.finish();
@@ -216,7 +216,7 @@ type resource ScramClient {
 
     // SCRAM's ClientKey and ServerKey, given instead of being derived from the password (libpq's scram_client_key
     // and scram_server_key, which postgres_fdw passes through). Each is used on its own: an empty one is derived.
-    public fn void useKeys(ConstView<uint8> clientKey, ConstView<uint8> serverKey) {
+    public fn void useKeys(View<const uint8> clientKey, View<const uint8> serverKey) {
         this.givenClientKey = DynamicArray.empty();
         appendBytes(to: ref this.givenClientKey, from: clientKey);
         this.givenServerKey = DynamicArray.empty();
@@ -315,7 +315,7 @@ type resource ScramClient {
 
 fn Result<string, AuthError> bad(const ref string what) { return Result::Err(error: AuthError::BadServerMessage(what: copy what)); }
 
-fn void appendBytes(ref DynamicArray<uint8> to, ConstView<uint8> from) {
+fn void appendBytes(ref DynamicArray<uint8> to, View<const uint8> from) {
     isize i = 0;
     while (i < from.length()) { to.add(item: from[i]); i = i + 1; }
 }
@@ -330,7 +330,7 @@ fn Optional<string> attribute(const ref string message, const ref string name) {
 }
 
 // A decimal int32 > 0, or 0 if the bytes are not one.
-fn int32 parsePositive(ConstView<uint8> b) {
+fn int32 parsePositive(View<const uint8> b) {
     if (b.length() == 0 || b.length() > 10) { return 0; }
     int64 v = 0i64;
     isize i = 0;
@@ -346,7 +346,7 @@ fn int32 parsePositive(ConstView<uint8> b) {
 // RFC 5802 saslname: ',' and '=' are escaped as =2C and =3D.
 fn string saslName(const ref string name) { return name.replace(old: "=", with: "=3D").replace(old: ",", with: "=2C"); }
 
-fn bool constantTimeEqual(ConstView<uint8> a, ConstView<uint8> b) {
+fn bool constantTimeEqual(View<const uint8> a, View<const uint8> b) {
     if (a.length() != b.length()) { return false; }
     uint8 diff = 0ui8;
     isize i = 0;

@@ -5,10 +5,11 @@ in kama, over `std::net`, the way pgx, tokio-postgres, pgjdbc and Npgsql do. The
 install. TLS comes from [`@kama/tls`](https://github.com/cosmic-canopy/kama-tls).
 
 ```sh
-kama pkg add kama.json @kama/postgres --version ^0.6.0     # from the official registry, registry.kama-lang.org
+kama pkg add kama.json @kama/postgres --version ^0.7.0     # from the official registry, registry.kama-lang.org
 ```
 
-Needs **kama ≥ 0.9.1073**, declared in the manifest, so an older compiler is refused by name. Tested, debug and
+Needs **kama ≥ 0.10.0**, declared in the manifest, so an older compiler is refused by name (0.6.0 is the last version
+for compilers before it). Tested, debug and
 release, on macOS arm64 and Linux against PostgreSQL 14–18 and 19 beta, and on Windows x86-64 against PostgreSQL 18
 for Windows.
 

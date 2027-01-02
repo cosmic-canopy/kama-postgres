@@ -1,4 +1,4 @@
-import { std::collections::DynamicArray, std::collections::ConstView, std::encoding::utf8::decode as utf8Decode,
+import { std::collections::DynamicArray, std::collections::View, std::encoding::utf8::decode as utf8Decode,
          std::encoding::utf8::Utf8Error, tls::CertificateNames, tls::NameKind };
 export { verifyServerName };
 
@@ -145,7 +145,7 @@ fn string bytesText(const ref DynamicArray<uint8> raw) {
 
 fn uint8 lower(uint8 b) { if (b >= 65ui8 && b <= 90ui8) { return b + 32ui8; } return b; }
 
-fn bool equalsIgnoringCase(ConstView<uint8> a, ConstView<uint8> b) {
+fn bool equalsIgnoringCase(View<const uint8> a, View<const uint8> b) {
     if (a.length() != b.length()) { return false; }
     isize i = 0;
     while (i < a.length()) { if (lower(b: a[i]) != lower(b: b[i])) { return false; } i = i + 1; }
@@ -154,7 +154,7 @@ fn bool equalsIgnoringCase(ConstView<uint8> a, ConstView<uint8> b) {
 
 // wildcard_certificate_match: "*.rest" matches a host that ends in ".rest" and has no dot before that point, so
 // the star covers one label (possibly empty), never more.
-fn bool wildcardMatch(ConstView<uint8> pattern, ConstView<uint8> h) {
+fn bool wildcardMatch(View<const uint8> pattern, View<const uint8> h) {
     isize lenpat = pattern.length();
     isize lenstr = h.length();
     if (lenpat < 3 || pattern[0] != 42ui8 || pattern[1] != 46ui8) { return false; }
@@ -185,7 +185,7 @@ fn int32 hexValue(uint8 b) {
 // (a.b.c takes c as 16 bits, a.b takes b as 24, a alone as 32); whitespace may end the text, with anything after it.
 fn Optional<DynamicArray<uint8>> inetAton(const ref string text) { return atonBytes(s: text.bytes()); }
 
-fn Optional<DynamicArray<uint8>> atonBytes(ConstView<uint8> s) {
+fn Optional<DynamicArray<uint8>> atonBytes(View<const uint8> s) {
     isize at = 0;
     DynamicArray<uint8> parts = DynamicArray.empty();
     int64 val = 0;
@@ -234,7 +234,7 @@ fn Optional<DynamicArray<uint8>> atonBytes(ConstView<uint8> s) {
 }
 
 // inet_pton4 (resolv/inet_pton.c): exactly four decimal parts of 0 to 255, no leading zeros, nothing else.
-fn bool inetPton4(ConstView<uint8> s, ref DynamicArray<uint8> into) {
+fn bool inetPton4(View<const uint8> s, ref DynamicArray<uint8> into) {
     bool sawDigit = false;
     int32 octets = 0;
     int32 cur = 0;
@@ -272,7 +272,7 @@ fn bool inetPton4(ConstView<uint8> s, ref DynamicArray<uint8> into) {
 // groups, and an optional dotted IPv4 address as the last 32 bits.
 fn Optional<DynamicArray<uint8>> inetPton6(const ref string text) { return pton6Bytes(s: text.bytes()); }
 
-fn Optional<DynamicArray<uint8>> pton6Bytes(ConstView<uint8> s) {
+fn Optional<DynamicArray<uint8>> pton6Bytes(View<const uint8> s) {
     isize n = s.length();
     if (n == 0) { return Optional::None; }
     isize at = 0;

@@ -733,8 +733,19 @@ maintainer's word). Each step's mutations go in `tools/mutations/p9-sN.json`.
   MINGW or MSYS; `PGTEST_NATIVE` overrides the choice).
   - **The binaries:** EDB's `postgresql-18.6-1-windows-x64-binaries.zip`, cached in `out/pg-dist/`.
     - EDB publishes no checksums, so its SHA256 (`fbe23da2…252f8c`) is the one taken when it was first pinned.
-    - Only `bin`, `lib` and `share` are unpacked: about 150 MB of the 900. Windows' own
-      `tar.exe` unpacks them (bsdtar), since GitHub's image no longer has an `unzip`.
+    - Only `bin`, `lib` and `share` are unpacked: about 150 MB of the 900. Windows' own `tar.exe`
+      (bsdtar) unpacks them, since GitHub's image no longer has an `unzip`.
+  - **The server:** initdb (UTF8, `en-US`), then `00-setup.sh`, which now takes `KP_CERTS` and `KP_DIR`, so the
+    container and the native mode share it. It listens on loopback only, since binding every interface raises Windows
+    Firewall's prompt. The roles come from `10-roles.sql`, and the standby from `pg_basebackup -R` on 544N.
+  - **The commands:** `up`, `down`, `stop`, `start`, `restart`, `env`, `psql`, `logs` and `smoke`, with the
+    container's ports and environment file. A first `up` takes 17 seconds.
+  - **`pg_ctl` runs with every handle detached.** On Windows the server it starts (through `cmd.exe`) inherits them:
+    the first `pg.sh up | tail` never ended, since the server held the pipe.
+  - **`smoke` uses the zip's own psql**, and all 20 logins pass. `kp_saslprep`'s password goes through a password file,
+    since libpq reads `PGPASSWORD` in the ANSI code page on Windows, which cannot hold it.
+  - **`tools/gen-libpq-win-cases.sh`** asks that psql 17 cases into `tests/integration/src/libpq_win_cases.kama`, with
+    each path and port as a placeholder. Run twice, its output is identical. The cases are:
     - the password file's checks;
     - socket paths: a missing directory (`WSAENETDOWN`), an empty one (`WSAECONNREFUSED`), and `@name` (`WSAEINVAL`);
     - `requirepeer` over TCP;

@@ -47,8 +47,9 @@ fetchDist() {
     if [ ! -x "$BIN/postgres.exe" ]; then
         rm -rf "$BASE" "$BASE.unpacking"
         mkdir -p "$BASE.unpacking"
-        # `**`, which crosses directories whether or not unzip was built to stop `*` at one (Git for Windows' is).
-        unzip -q "$zip" 'pgsql/bin/**' 'pgsql/lib/**' 'pgsql/share/**' -d "$BASE.unpacking"
+        # Windows' own tar (bsdtar, in System32), which reads a zip and takes a folder with all that is in it. Git Bash's
+        # tar is GNU's, which reads none, and GitHub's image no longer has an unzip.
+        "$(cygpath -S)/tar.exe" -xf "$(win "$zip")" -C "$(win "$BASE.unpacking")" pgsql/bin pgsql/lib pgsql/share
         mv "$BASE.unpacking/pgsql" "$BASE"
         rm -rf "$BASE.unpacking"
     fi
